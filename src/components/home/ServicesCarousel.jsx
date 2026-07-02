@@ -88,8 +88,8 @@ function ServiceCard({ slide, warmRoute }) {
         />
       )}
 
-      <div className="pointer-events-none absolute inset-0 bg-black/12" />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/78 via-black/20 to-black/6" />
+      <div className="pointer-events-none absolute inset-0 bg-black/24" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/88 via-black/50 to-black/20" />
 
       <div className="relative flex h-full flex-col justify-between p-6 sm:p-7 lg:p-8">
         <div className="max-w-[26rem]">
@@ -140,9 +140,11 @@ function ServiceCard({ slide, warmRoute }) {
 
 export default function ServicesCarousel() {
   const scrollRef = useRef(null)
+  const slideRefs = useRef([])
   const momentumFrameRef = useRef(null)
   const clearClickBlockTimerRef = useRef(null)
   const detachDragListenersRef = useRef(null)
+  const hasAutoCenteredRef = useRef(false)
   const dragStateRef = useRef({
     active: false,
     moved: false,
@@ -184,6 +186,21 @@ export default function ServicesCarousel() {
       window.cancelAnimationFrame(momentumFrameRef.current)
       momentumFrameRef.current = null
     }
+  }, [])
+
+  const centerSlide = useCallback((index, behavior = 'auto') => {
+    const element = scrollRef.current
+    const slideElement = slideRefs.current[index]
+    if (!element || !slideElement) return
+
+    const maxScrollLeft = Math.max(0, element.scrollWidth - element.clientWidth)
+    const targetLeft = slideElement.offsetLeft - (element.clientWidth - slideElement.clientWidth) / 2
+    const nextScrollLeft = Math.min(Math.max(targetLeft, 0), maxScrollLeft)
+
+    element.scrollTo({
+      left: nextScrollLeft,
+      behavior,
+    })
   }, [])
 
   const updateEdgeState = useCallback(() => {
@@ -271,6 +288,41 @@ export default function ServicesCarousel() {
       resizeObserver.disconnect()
     }
   }, [updateEdgeState])
+
+  useEffect(() => {
+    const element = scrollRef.current
+    if (!element) return undefined
+
+    const shouldCenterDesktopCard = () => window.matchMedia('(min-width: 1024px)').matches
+
+    const applyInitialCentering = () => {
+      if (hasAutoCenteredRef.current || !shouldCenterDesktopCard()) return
+      centerSlide(1, 'auto')
+      hasAutoCenteredRef.current = true
+      updateEdgeState()
+    }
+
+    let frameB = 0
+    const frameA = window.requestAnimationFrame(() => {
+      frameB = window.requestAnimationFrame(applyInitialCentering)
+    })
+
+    const resizeObserver = new ResizeObserver(() => {
+      if (!hasAutoCenteredRef.current && shouldCenterDesktopCard()) {
+        applyInitialCentering()
+      }
+    })
+
+    resizeObserver.observe(element)
+
+    return () => {
+      window.cancelAnimationFrame(frameA)
+      if (frameB) {
+        window.cancelAnimationFrame(frameB)
+      }
+      resizeObserver.disconnect()
+    }
+  }, [centerSlide, updateEdgeState])
 
   useEffect(() => () => {
     stopMomentum()
@@ -438,11 +490,14 @@ export default function ServicesCarousel() {
           }}
         >
           <div className="flex min-w-max gap-[clamp(1rem,1.8vw,1.6rem)] px-[clamp(1.5rem,6vw,5.5rem)]">
-            {SLIDES.map((slide) => (
+            {SLIDES.map((slide, index) => (
               <div
                 key={slide.id}
                 className="min-w-0 flex-none"
                 style={{ width: 'clamp(320px, 74vw, 1180px)' }}
+                ref={(node) => {
+                  slideRefs.current[index] = node
+                }}
               >
                 <ServiceCard slide={slide} warmRoute={warmRoute} />
               </div>
