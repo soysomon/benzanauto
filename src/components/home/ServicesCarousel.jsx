@@ -159,12 +159,14 @@ export default function ServicesCarousel() {
     const element = scrollRef.current
     if (!element) return
 
-    const horizontalIntent = Math.abs(event.deltaX) > Math.abs(event.deltaY) + 4
+    const absDeltaX = Math.abs(event.deltaX)
+    const absDeltaY = Math.abs(event.deltaY)
+    const horizontalIntent = absDeltaX >= 18 && absDeltaX > absDeltaY * 1.35
     const horizontalDelta = horizontalIntent ? event.deltaX : 0
-    const shiftDelta = event.shiftKey && Math.abs(event.deltaY) > 0 ? event.deltaY : 0
+    const shiftDelta = event.shiftKey && absDeltaY > 0 ? event.deltaY : 0
     const delta = horizontalDelta || shiftDelta
 
-    if (!delta || Math.abs(delta) < 6) return
+    if (!delta || Math.abs(delta) < 10) return
 
     const maxScrollLeft = Math.max(0, element.scrollWidth - element.clientWidth)
     if (maxScrollLeft <= 0) return
@@ -174,7 +176,9 @@ export default function ServicesCarousel() {
 
     if ((delta < 0 && atStart) || (delta > 0 && atEnd)) return
 
-    event.preventDefault()
+    if (event.cancelable) {
+      event.preventDefault()
+    }
     element.scrollLeft += delta
   }, [])
 
