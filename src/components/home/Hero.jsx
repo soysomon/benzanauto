@@ -1,6 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { prefetchRoute } from '../../lib/routeModules'
+
+const YOUTUBE_END_BUFFER_MS = 10_000
+const YOUTUBE_DEFAULT_DURATION_MS = 60_000
+const YOUTUBE_MIN_ADVANCE_MS = 6_000
+
+let youtubeIframeApiPromise
 
 const MEDIA_SLIDES = [
   {
@@ -28,48 +34,171 @@ const MEDIA_SLIDES = [
   },
 ]
 
-function YouTubeBackground({ videoId, onEnd }) {
-  useEffect(() => {
-    const handler = (event) => {
-      if (event.origin !== 'https://www.youtube.com') return
+function getSlideKey(slide) {
+  return slide.type === 'youtube' ? slide.videoId : slide.src
+}
 
-      try {
-        const data = JSON.parse(event.data)
-        if (
-          (data.event === 'onStateChange' && data.info === 0) ||
-          (data.event === 'infoDelivery' && data.info?.playerState === 0)
-        ) {
-          onEnd()
-        }
-      } catch {
-        // Ignore noisy postMessage payloads from the embedded player.
+export function getSlideAdvanceDelay(slide, youtubeDurationMs) {
+  if (slide.type === 'image') return slide.duration
+
+  const safeDurationMs = Number.isFinite(youtubeDurationMs) && youtubeDurationMs > 0
+    ? youtubeDurationMs
+    : YOUTUBE_DEFAULT_DURATION_MS
+
+  return Math.max(YOUTUBE_MIN_ADVANCE_MS, safeDurationMs - YOUTUBE_END_BUFFER_MS)
+}
+
+function getWrappedSlideIndex(index) {
+  return (index + MEDIA_SLIDES.length) % MEDIA_SLIDES.length
+}
+
+function loadYouTubeIframeApi() {
+  if (typeof window === 'undefined') {
+    return Promise.reject(new Error('YouTube iframe API requires a browser environment.'))
+  }
+
+  if (window.YT?.Player) {
+    return Promise.resolve(window.YT)
+  }
+
+  if (youtubeIframeApiPromise) {
+    return youtubeIframeApiPromise
+  }
+
+  youtubeIframeApiPromise = new Promise((resolve, reject) => {
+    const existingScript = document.querySelector('script[data-youtube-iframe-api="true"]')
+    const previousReady = window.onYouTubeIframeAPIReady
+
+    window.onYouTubeIframeAPIReady = () => {
+      previousReady?.()
+
+      if (window.YT?.Player) {
+        resolve(window.YT)
+        return
+      }
+
+      reject(new Error('YouTube iframe API loaded without exposing YT.Player.'))
+    }
+
+    if (existingScript) return
+
+    const script = document.createElement('script')
+    script.src = 'https://www.youtube.com/iframe_api'
+    script.async = true
+    script.dataset.youtubeIframeApi = 'true'
+    script.onerror = () => reject(new Error('Failed to load the YouTube iframe API.'))
+    document.head.appendChild(script)
+  })
+
+  return youtubeIframeApiPromise
+}
+
+function YouTubeBackground({ videoId, onDurationReady, onEnd }) {
+  const containerRef = useRef(null)
+  const playerRef = useRef(null)
+  const durationProbeRef = useRef(null)
+
+  useEffect(() => {
+    let cancelled = false
+
+    const clearDurationProbe = () => {
+      if (durationProbeRef.current) {
+        window.clearInterval(durationProbeRef.current)
+        durationProbeRef.current = null
       }
     }
 
-    window.addEventListener('message', handler)
-    return () => window.removeEventListener('message', handler)
-  }, [onEnd])
+    const publishDuration = () => {
+      const durationSeconds = playerRef.current?.getDuration?.()
+      if (!durationSeconds || Number.isNaN(durationSeconds)) return false
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : ''
-  const src =
-    `https://www.youtube.com/embed/${videoId}` +
-    `?autoplay=1&mute=1&controls=0&loop=0&rel=0` +
-    `&modestbranding=1&playsinline=1&enablejsapi=1` +
-    `&origin=${encodeURIComponent(origin)}`
+      onDurationReady(durationSeconds * 1000)
+      clearDurationProbe()
+      return true
+    }
+
+    const syncIframePresentation = (player) => {
+      const iframe = player?.getIframe?.()
+      if (!iframe) return
+
+      Object.assign(iframe.style, {
+        position: 'absolute',
+        left: '50%',
+        top: '50%',
+        width: 'max(100vw, 177.78vh)',
+        height: 'max(56.25vw, 100vh)',
+        transform: 'translate(-50%, -50%)',
+        border: '0',
+        pointerEvents: 'none',
+      })
+    }
+
+    loadYouTubeIframeApi()
+      .then((YT) => {
+        if (cancelled || !containerRef.current) return
+
+        playerRef.current = new YT.Player(containerRef.current, {
+          videoId,
+          playerVars: {
+            autoplay: 1,
+            controls: 0,
+            loop: 0,
+            rel: 0,
+            modestbranding: 1,
+            playsinline: 1,
+            mute: 1,
+            enablejsapi: 1,
+            origin: window.location.origin,
+          },
+          events: {
+            onReady: (event) => {
+              event.target.mute()
+              event.target.playVideo()
+              syncIframePresentation(event.target)
+
+              if (publishDuration()) return
+
+              durationProbeRef.current = window.setInterval(() => {
+                publishDuration()
+              }, 400)
+            },
+            onStateChange: (event) => {
+              syncIframePresentation(event.target)
+
+              if (event.data === YT.PlayerState.PLAYING) {
+                publishDuration()
+              }
+
+              if (event.data === YT.PlayerState.ENDED) {
+                onEnd()
+              }
+            },
+          },
+        })
+      })
+      .catch(() => {
+        onDurationReady(YOUTUBE_DEFAULT_DURATION_MS)
+      })
+
+    return () => {
+      cancelled = true
+      clearDurationProbe()
+
+      if (playerRef.current?.destroy) {
+        playerRef.current.destroy()
+        playerRef.current = null
+      }
+    }
+  }, [onDurationReady, onEnd, videoId])
 
   return (
     <div className="absolute inset-0 overflow-hidden">
-      <iframe
-        src={src}
-        allow="autoplay; encrypted-media"
-        title="Benzan Auto"
-        className="absolute left-1/2 top-1/2 h-[max(56.25vw,100vh)] w-[max(100vw,177.78vh)] -translate-x-1/2 -translate-y-1/2 border-0 pointer-events-none"
-      />
+      <div ref={containerRef} className="absolute inset-0" />
     </div>
   )
 }
 
-function MediaSlide({ slide, active, onEnd }) {
+function MediaSlide({ slide, active, onDurationReady, onEnd }) {
   return (
     <div
       className={`absolute inset-0 transition-opacity duration-1000 ease-out ${
@@ -81,8 +210,8 @@ function MediaSlide({ slide, active, onEnd }) {
         <img
           src={slide.src}
           alt={slide.label}
-          loading={slide === MEDIA_SLIDES[0] ? 'eager' : 'lazy'}
-          fetchPriority={slide === MEDIA_SLIDES[0] ? 'high' : 'auto'}
+          loading={getSlideKey(slide) === getSlideKey(MEDIA_SLIDES[0]) ? 'eager' : 'lazy'}
+          fetchPriority={getSlideKey(slide) === getSlideKey(MEDIA_SLIDES[0]) ? 'high' : 'auto'}
           decoding="async"
           className={`h-full w-full object-cover object-center transition-transform duration-[6500ms] ease-linear ${
             active ? 'scale-100' : 'scale-[1.05]'
@@ -90,15 +219,18 @@ function MediaSlide({ slide, active, onEnd }) {
         />
       ) : null}
 
-      {slide.type === 'youtube' ? <YouTubeBackground videoId={slide.videoId} onEnd={onEnd} /> : null}
+      {slide.type === 'youtube' && active ? (
+        <YouTubeBackground
+          videoId={slide.videoId}
+          onDurationReady={onDurationReady}
+          onEnd={onEnd}
+        />
+      ) : null}
     </div>
   )
 }
 
-function HeroProgress({ slideIndex }) {
-  const activeSlide = MEDIA_SLIDES[slideIndex]
-  const durationSeconds = activeSlide.type === 'image' ? activeSlide.duration / 1000 : 60
-
+function HeroProgress({ progressKey, durationMs }) {
   return (
     <>
       <style>{`
@@ -109,11 +241,11 @@ function HeroProgress({ slideIndex }) {
       `}</style>
       <div className="absolute bottom-0 left-0 right-0 h-px bg-white/[0.06]">
         <span
-          key={slideIndex}
+          key={progressKey}
           className="block h-full origin-left bg-b-red/60"
           style={{
             animationName: 'hero-progress-bar',
-            animationDuration: `${durationSeconds}s`,
+            animationDuration: `${durationMs / 1000}s`,
             animationTimingFunction: 'linear',
             animationFillMode: 'forwards',
           }}
@@ -125,34 +257,45 @@ function HeroProgress({ slideIndex }) {
 
 function MediaBackground({ current, onGoTo }) {
   const activeSlide = MEDIA_SLIDES[current]
+  const [youtubeDurationMs, setYoutubeDurationMs] = useState(null)
+  const handleYoutubeDurationReady = useCallback((durationMs) => {
+    setYoutubeDurationMs((previous) => (previous === durationMs ? previous : durationMs))
+  }, [])
+  const advanceDelayMs = useMemo(
+    () => getSlideAdvanceDelay(activeSlide, youtubeDurationMs),
+    [activeSlide, youtubeDurationMs],
+  )
 
   useEffect(() => {
-    if (activeSlide.type !== 'image') return undefined
+    setYoutubeDurationMs(null)
+  }, [current])
 
+  useEffect(() => {
     const timeoutId = window.setTimeout(() => {
-      onGoTo((current + 1) % MEDIA_SLIDES.length)
-    }, activeSlide.duration)
+      onGoTo(getWrappedSlideIndex(current + 1))
+    }, advanceDelayMs)
 
     return () => window.clearTimeout(timeoutId)
-  }, [activeSlide.duration, activeSlide.type, current, onGoTo])
+  }, [advanceDelayMs, current, onGoTo])
 
   return (
     <div className="absolute inset-0">
       {MEDIA_SLIDES.map((slide, index) => (
         <MediaSlide
-          key={slide.type === 'youtube' ? slide.videoId : slide.src}
+          key={getSlideKey(slide)}
           slide={slide}
           active={index === current}
-          onEnd={() => onGoTo((current + 1) % MEDIA_SLIDES.length)}
+          onDurationReady={slide.type === 'youtube' ? handleYoutubeDurationReady : undefined}
+          onEnd={() => onGoTo(getWrappedSlideIndex(current + 1))}
         />
       ))}
 
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-b-black/40 via-b-black/10 to-b-black/55" />
-      <div className="pointer-events-none absolute inset-0 bg-b-black/10" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-b-black/52 via-b-black/18 to-b-black/62" />
+      <div className="pointer-events-none absolute inset-0 bg-b-black/16" />
 
       <button
         type="button"
-        onClick={() => onGoTo((current - 1 + MEDIA_SLIDES.length) % MEDIA_SLIDES.length)}
+        onClick={() => onGoTo(getWrappedSlideIndex(current - 1))}
         className="absolute left-5 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center border border-white/20 bg-black/30 text-white/60 backdrop-blur-sm transition-all duration-200 hover:border-white/40 hover:bg-black/60 hover:text-white"
         aria-label="Anterior"
       >
@@ -163,7 +306,7 @@ function MediaBackground({ current, onGoTo }) {
 
       <button
         type="button"
-        onClick={() => onGoTo((current + 1) % MEDIA_SLIDES.length)}
+        onClick={() => onGoTo(getWrappedSlideIndex(current + 1))}
         className="absolute right-5 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center border border-white/20 bg-black/30 text-white/60 backdrop-blur-sm transition-all duration-200 hover:border-white/40 hover:bg-black/60 hover:text-white"
         aria-label="Siguiente"
       >
@@ -172,7 +315,7 @@ function MediaBackground({ current, onGoTo }) {
         </svg>
       </button>
 
-      <HeroProgress slideIndex={current} />
+      <HeroProgress progressKey={`${current}-${Math.round(advanceDelayMs)}`} durationMs={advanceDelayMs} />
     </div>
   )
 }
