@@ -64,6 +64,31 @@ function formatSpecLabel(label) {
     .trim()
 }
 
+function pickVehicleSpecValue(specs, keys = []) {
+  if (!specs || typeof specs !== 'object') return ''
+
+  for (const key of keys) {
+    const value = normalizeSpecValue(specs[key])
+    if (value) return value
+  }
+
+  return ''
+}
+
+function estimateVehicleFinancing(price, currency = 'USD') {
+  if (!Number.isFinite(price) || price <= 0) return null
+
+  const termMonths = currency === 'DOP' ? 84 : 72
+  const annualRate = currency === 'DOP' ? 0.129 : 0.089
+  const financedAmount = price * 0.8
+  const monthlyRate = annualRate / 12
+  const payment = monthlyRate === 0
+    ? financedAmount / termMonths
+    : (financedAmount * monthlyRate) / (1 - (1 + monthlyRate) ** -termMonths)
+
+  return Number.isFinite(payment) ? payment : null
+}
+
 export default function VehiculoDetalle() {
   const { slug } = useParams()
   const navigate = useNavigate()
@@ -126,7 +151,11 @@ export default function VehiculoDetalle() {
   }, [slug])
 
   const formatPrice = (price, currency = 'USD') =>
-    new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 0 }).format(price)
+    new Intl.NumberFormat(currency === 'DOP' ? 'es-DO' : 'en-US', {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: 0,
+    }).format(price)
 
   const gallery = vehicle?.gallery?.length ? vehicle.gallery : vehicle?.image ? [vehicle.image] : []
   const contactIdentifier = vehicle?.slug ?? vehicle?.backendId ?? vehicle?.legacyId ?? vehicle?.id ?? null
@@ -186,26 +215,99 @@ export default function VehiculoDetalle() {
     if (!vehicle) return []
 
     return [
-      { label: 'Transmisión', value: normalizeSpecValue(vehicle.transmission) },
-      { label: 'Combustible', value: normalizeSpecValue(vehicle.fuel) },
-      { label: 'Tracción', value: normalizeSpecValue(vehicle.traction) },
-      { label: 'Color', value: normalizeSpecValue(vehicle.color) },
-      { label: 'Categoría', value: normalizeSpecValue(vehicle.category) },
+      { key: 'transmission', label: 'Transmisión', value: normalizeSpecValue(vehicle.transmission) },
+      { key: 'fuel', label: 'Combustible', value: normalizeSpecValue(vehicle.fuel) },
+      { key: 'traction', label: 'Tracción', value: normalizeSpecValue(vehicle.traction) },
+      { key: 'category', label: 'Categoría', value: normalizeSpecValue(vehicle.category) },
       {
+        key: 'doors',
+        label: 'Puertas',
+        value: pickVehicleSpecValue(vehicle.specs, ['puertas', 'doors']),
+      },
+      {
+        key: 'passengers',
+        label: 'Pasajeros',
+        value: pickVehicleSpecValue(vehicle.specs, ['pasajeros', 'capacidad', 'passengers', 'seats']),
+      },
+      {
+        key: 'mileage',
         label: 'Kilometraje',
         value: typeof vehicle.mileage === 'number'
           ? `${vehicle.mileage.toLocaleString()} km`
           : normalizeSpecValue(vehicle.mileage),
       },
+      {
+        key: 'color',
+        label: 'Color',
+        value: normalizeSpecValue(vehicle.color),
+      },
     ].filter((spec) => spec.value)
   }, [vehicle])
 
-  const heroSpecs = useMemo(() => summarySpecs.slice(0, 3), [summarySpecs])
+  const heroSpecs = useMemo(() => {
+    if (!vehicle) return []
+
+    return [
+      {
+        key: 'motor',
+        label: 'Motor',
+        value: pickVehicleSpecValue(vehicle.specs, ['motor', 'engine']),
+      },
+      {
+        key: 'transmission',
+        label: 'Transmisión',
+        value: normalizeSpecValue(vehicle.transmission),
+      },
+      {
+        key: 'fuel',
+        label: 'Combustible',
+        value: normalizeSpecValue(vehicle.fuel),
+      },
+      {
+        key: 'traction',
+        label: 'Tracción',
+        value: normalizeSpecValue(vehicle.traction),
+      },
+    ].filter((spec) => spec.value).slice(0, 3)
+  }, [vehicle])
 
   const featureList = useMemo(
     () => (Array.isArray(vehicle?.features) ? vehicle.features.filter(Boolean) : []),
     [vehicle],
   )
+
+  const financeEstimate = useMemo(
+    () => estimateVehicleFinancing(vehicle?.price, vehicle?.currency),
+    [vehicle?.currency, vehicle?.price],
+  )
+
+  const galleryCount = gallery.length
+  const activeGalleryImage = gallery[activeImage] ?? gallery[0] ?? ''
+  const titleBadges = [vehicle?.condition, vehicle?.badge].filter(Boolean)
+  const showroomMessage = vehicle?.location
+    ? `Unidad disponible ahora en ${vehicle.location}. Coordinamos visita, reserva o cotización inmediata.`
+    : 'Inventario validado y listo para gestión comercial, financiamiento y acompañamiento del equipo Benzan.'
+  const commercialDescription = vehicle?.description
+    || 'Ficha comercial preparada para acompañarte con cotización, reserva y coordinación inmediata con el equipo.'
+
+  const goToPreviousImage = useCallback((event) => {
+    if (galleryCount <= 1) return
+    event?.stopPropagation?.()
+    setActiveImage((currentIndex) => (currentIndex - 1 + galleryCount) % galleryCount)
+  }, [galleryCount])
+
+  const goToNextImage = useCallback((event) => {
+    if (galleryCount <= 1) return
+    event?.stopPropagation?.()
+    setActiveImage((currentIndex) => (currentIndex + 1) % galleryCount)
+  }, [galleryCount])
+
+  const handleHeroGalleryKeyDown = (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      openLightbox(activeImage)
+    }
+  }
 
   const registerContact = () => {
     if (!contactIdentifier) return
@@ -249,9 +351,9 @@ export default function VehiculoDetalle() {
           pathname={`/vehiculo/${slug}`}
           noIndex
         />
-        <div className="container-pad py-10">
+        <div className="mx-auto max-w-[1880px] px-4 py-10 sm:px-6 lg:px-10 xl:px-14">
           <div
-            className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1.08fr)_minmax(340px,0.92fr)] xl:gap-16"
+            className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1.82fr)_minmax(360px,0.78fr)] xl:gap-16"
             role="status"
             aria-live="polite"
             aria-busy="true"
@@ -260,23 +362,27 @@ export default function VehiculoDetalle() {
             <div className="flex flex-col gap-4">
               <div
                 aria-hidden="true"
-                className="aspect-[4/3] w-full rounded-[34px] bg-neutral-100 animate-pulse md:aspect-[16/11] lg:h-[min(76vh,860px)] lg:aspect-auto xl:h-[min(82vh,920px)]"
+                className="aspect-[1.18/1] w-full rounded-[28px] bg-neutral-100 animate-pulse sm:aspect-[1.45/1] lg:aspect-[1.68/1] lg:min-h-[min(74vh,960px)]"
               />
-              <div className="grid grid-cols-4 gap-3 sm:grid-cols-5 lg:grid-cols-4">
+              <div className="flex gap-3 overflow-hidden">
                 {[0, 1, 2, 3].map((item) => (
                   <div
                     key={item}
                     aria-hidden="true"
-                    className="aspect-[4/3] rounded-[20px] bg-neutral-100 animate-pulse md:aspect-[16/11]"
+                    className="h-20 w-28 flex-shrink-0 rounded-[18px] bg-neutral-100 animate-pulse sm:h-24 sm:w-36"
                   />
                 ))}
               </div>
             </div>
-            <div className="space-y-5 lg:pt-4">
+            <div className="space-y-5 lg:max-w-[520px] lg:justify-self-end lg:pt-4">
               <div aria-hidden="true" className="h-4 w-32 rounded-full bg-neutral-100 animate-pulse" />
               <div aria-hidden="true" className="h-16 w-3/4 rounded-[24px] bg-neutral-100 animate-pulse" />
               <div aria-hidden="true" className="h-20 rounded-[24px] bg-neutral-100 animate-pulse" />
-              <div aria-hidden="true" className="h-32 rounded-[24px] bg-neutral-100 animate-pulse" />
+              <div aria-hidden="true" className="grid grid-cols-3 gap-3">
+                {[0, 1, 2].map((item) => (
+                  <div key={item} className="h-20 rounded-[22px] bg-neutral-100 animate-pulse" />
+                ))}
+              </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 {[0, 1, 2, 3].map((item) => (
                   <div key={item} aria-hidden="true" className="h-20 rounded-[24px] bg-neutral-100 animate-pulse" />
@@ -323,8 +429,8 @@ export default function VehiculoDetalle() {
         image={detailSeo.image}
         jsonLd={detailSeo.jsonLd}
       />
-      <div className="pt-24 pb-4 bg-white border-b border-neutral-200">
-        <div className="container-pad">
+      <div className="border-b border-neutral-200 bg-white/95 pb-4 pt-24 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-[1880px] items-center px-4 sm:px-6 lg:px-10 xl:px-14">
           <Link
             to="/inventario"
             className="inline-flex items-center gap-2 font-body text-sm text-neutral-500 hover:text-neutral-900 transition-colors group"
@@ -337,49 +443,80 @@ export default function VehiculoDetalle() {
         </div>
       </div>
 
-      <section className="bg-white pb-24 pt-8 lg:pb-32 lg:pt-10">
-        <div className="container-pad">
-          <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1.68fr)_minmax(320px,0.72fr)] xl:gap-14">
-            <div className="lg:sticky lg:top-[92px] lg:self-start">
+      <section className="bg-white pb-24 pt-6 lg:pb-32 lg:pt-8">
+        <div className="mx-auto max-w-[1880px] px-4 sm:px-6 lg:px-10 xl:px-14">
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1.82fr)_minmax(360px,0.78fr)] xl:gap-16">
+            <div className="min-w-0 lg:sticky lg:top-[94px] lg:self-start">
               <motion.div
                 initial={reduceMotion ? false : { opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={reduceMotion ? { duration: 0 } : { duration: 0.5 }}
                 className="space-y-5"
               >
-                <motion.button
-                  type="button"
+                <motion.div
+                  role="button"
+                  tabIndex={0}
                   whileHover={reduceMotion ? undefined : { scale: 1.006 }}
-                  className="group relative flex min-h-[460px] w-full cursor-zoom-in items-center justify-center overflow-hidden rounded-[40px] bg-[#fafaf7] px-4 py-8 text-left sm:px-8 lg:min-h-[min(78vh,860px)] lg:rounded-[44px] lg:px-12 xl:min-h-[min(82vh,920px)] xl:px-14"
+                  className="group relative w-full cursor-zoom-in overflow-hidden rounded-[28px] border border-neutral-200/70 bg-neutral-50 text-left outline-none focus-visible:ring-2 focus-visible:ring-b-red focus-visible:ring-offset-2"
                   onClick={() => openLightbox(activeImage)}
-                  aria-haspopup="dialog"
+                  onKeyDown={handleHeroGalleryKeyDown}
                   aria-label={`Ampliar galería de ${vehicle.brand} ${vehicle.model}`}
+                  aria-haspopup="dialog"
                 >
-                  <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.95),rgba(246,246,241,0.96)_58%,rgba(240,240,235,0.88)_100%)]" />
-                  <img
-                    src={gallery[activeImage]}
-                    alt={`${vehicle.brand} ${vehicle.model}`}
-                    loading="eager"
-                    fetchPriority="high"
-                    decoding="async"
-                    className="relative z-[1] max-h-[74vh] w-full object-contain object-center drop-shadow-[0_38px_78px_rgba(12,12,12,0.16)] transition-transform duration-500 group-hover:scale-[1.02] lg:max-h-[78vh]"
-                  />
+                  <div className="relative aspect-[1.18/1] min-h-[420px] sm:aspect-[1.42/1] lg:aspect-[1.68/1] lg:min-h-[min(74vh,960px)]">
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/6 via-transparent to-black/6" />
+                    <img
+                      src={activeGalleryImage}
+                      alt={`${vehicle.brand} ${vehicle.model}`}
+                      loading="eager"
+                      fetchPriority="high"
+                      decoding="async"
+                      className="h-full w-full object-cover object-center transition-transform duration-700 group-hover:scale-[1.015]"
+                    />
 
-                  <div className="absolute right-5 top-5 rounded-full bg-white/92 px-3 py-1.5 shadow-[0_10px_26px_rgba(10,10,10,0.06)] backdrop-blur-md">
-                    <span className="font-body text-[10px] uppercase tracking-[0.24em] text-neutral-600">
-                      {activeImage + 1} / {gallery.length}
-                    </span>
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/16 via-black/[0.03] to-transparent" />
+
+                    <div className="absolute right-5 top-5 rounded-full bg-white/92 px-3 py-1.5 backdrop-blur-md">
+                      <span className="font-body text-[10px] uppercase tracking-[0.24em] text-neutral-700">
+                        {activeImage + 1} / {galleryCount}
+                      </span>
+                    </div>
+
+                    {galleryCount > 1 ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={goToPreviousImage}
+                          className="absolute left-5 top-1/2 z-20 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-white/70 bg-white/92 text-neutral-800 transition-colors duration-200 hover:bg-white"
+                          aria-label="Ver imagen anterior"
+                        >
+                          <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 19l-7-7 7-7" />
+                          </svg>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={goToNextImage}
+                          className="absolute right-5 top-1/2 z-20 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-white/70 bg-white/92 text-neutral-800 transition-colors duration-200 hover:bg-white"
+                          aria-label="Ver imagen siguiente"
+                        >
+                          <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 5l7 7-7 7" />
+                          </svg>
+                        </button>
+                      </>
+                    ) : null}
+
+                    <div className="pointer-events-none absolute bottom-5 right-5 flex items-center gap-2 rounded-full bg-white/92 px-3 py-1.5 opacity-0 backdrop-blur-sm transition-opacity duration-200 group-hover:opacity-100">
+                      <svg className="h-3.5 w-3.5 text-neutral-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7" />
+                      </svg>
+                      <span className="font-body text-[10px] uppercase tracking-[0.2em] text-neutral-700">Abrir galería</span>
+                    </div>
                   </div>
+                </motion.div>
 
-                  <div className="pointer-events-none absolute bottom-5 right-5 flex items-center gap-1.5 rounded-full bg-white/92 px-3 py-1.5 opacity-0 shadow-[0_12px_26px_rgba(10,10,10,0.08)] backdrop-blur-sm transition-opacity duration-200 group-hover:opacity-100">
-                    <svg className="h-3.5 w-3.5 text-neutral-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7" />
-                    </svg>
-                    <span className="font-body text-[10px] uppercase tracking-wider text-neutral-700">Ampliar</span>
-                  </div>
-                </motion.button>
-
-                {gallery.length > 1 && (
+                {galleryCount > 1 && (
                   <div
                     role="tablist"
                     aria-label="Miniaturas de la galería del vehículo"
@@ -394,9 +531,9 @@ export default function VehiculoDetalle() {
                         aria-selected={index === activeImage}
                         tabIndex={index === activeImage ? 0 : -1}
                         aria-label={`Ver foto ${index + 1} de ${gallery.length}`}
-                        className={`relative h-16 w-20 flex-shrink-0 overflow-hidden rounded-[20px] border transition-all duration-200 sm:h-20 sm:w-28 ${
+                        className={`relative h-20 w-28 flex-shrink-0 overflow-hidden rounded-[18px] border transition-all duration-200 sm:h-24 sm:w-36 ${
                           index === activeImage
-                            ? 'border-neutral-900 shadow-[0_12px_28px_rgba(10,10,10,0.10)]'
+                            ? 'border-neutral-900 shadow-[0_12px_24px_rgba(10,10,10,0.08)]'
                             : 'border-neutral-200 hover:border-neutral-400'
                         }`}
                       >
@@ -409,75 +546,51 @@ export default function VehiculoDetalle() {
                         />
                       </button>
                     ))}
-                    <button
-                      type="button"
-                      onClick={() => openLightbox(activeImage)}
-                      className="inline-flex h-12 flex-shrink-0 items-center justify-center rounded-full border border-neutral-200 px-5 font-body text-[11px] uppercase tracking-[0.18em] text-neutral-600 transition-colors duration-200 hover:border-neutral-900 hover:text-neutral-900"
-                    >
-                      Abrir galería
-                    </button>
                   </div>
                 )}
               </motion.div>
             </div>
 
-            <div className="flex flex-col gap-10 lg:pl-2 xl:pl-6">
+            <div className="flex flex-col gap-10 lg:min-w-[360px] lg:pl-2 xl:pl-6">
               <motion.aside
                 initial={reduceMotion ? false : { opacity: 0, x: 20 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={reduceMotion ? { duration: 0 } : { duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-                className="space-y-8"
+                className="space-y-8 lg:ml-auto lg:max-w-[520px] lg:pl-2"
               >
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Link
-                    to="/contacto"
-                    onClick={registerContact}
-                    className="inline-flex items-center justify-center rounded-full bg-neutral-100 px-4 py-3 font-body text-sm font-semibold text-neutral-900 transition-colors duration-200 hover:bg-neutral-200"
-                  >
-                    Solicitar cotización
-                  </Link>
-                  <a
-                    href={buildWhatsAppUrl(`Hola, me interesa el ${vehicle.brand} ${vehicle.model} ${vehicle.year} (${vehicle.slug})`)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={registerContact}
-                    className="inline-flex items-center justify-center rounded-full border border-neutral-200 bg-white px-4 py-3 font-body text-sm font-semibold text-neutral-900 transition-colors duration-200 hover:border-neutral-900 hover:bg-neutral-50"
-                  >
-                    Hablar con un asesor
-                  </a>
-                </div>
-
-                <p className="max-w-xl font-body text-sm leading-relaxed text-neutral-500">
-                  {vehicle.location
-                    ? `Unidad disponible ahora en ${vehicle.location}. Coordinamos visita, reserva o cotización inmediata.`
-                    : 'Inventario validado y listo para gestionar cotización, financiamiento o visita asistida.'}
-                </p>
-
-                <div className="border-t border-neutral-200 pt-8">
+                <div className="border-b border-neutral-200 pb-8">
                   <p className="font-body text-[11px] uppercase tracking-[0.24em] text-neutral-400">
                     {vehicle.brand} · {vehicle.year}
                   </p>
 
                   <div className="mt-4 flex flex-wrap items-center gap-3">
-                    <h1 className="font-heading text-[clamp(42px,4.6vw,72px)] font-800 leading-[0.9] tracking-tight text-neutral-900">
+                    <h1 className="font-heading text-[clamp(46px,4.8vw,86px)] font-800 leading-[0.9] tracking-tight text-neutral-900">
                       {vehicle.model}
                     </h1>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant={vehicle.condition === 'Nuevo' ? 'red' : 'outline'}>{vehicle.condition}</Badge>
-                      {vehicle.badge ? <Badge variant="default">{vehicle.badge}</Badge> : null}
-                    </div>
+                    {titleBadges.length ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {titleBadges.map((badgeLabel) => (
+                          <Badge
+                            key={badgeLabel}
+                            variant={badgeLabel === vehicle.condition && vehicle.condition === 'Nuevo' ? 'red' : 'outline'}
+                          >
+                            {badgeLabel}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
 
-                  <p className="mt-4 max-w-2xl font-body text-lg leading-relaxed text-neutral-500">
-                    {vehicle.description}
+                  <p className="mt-5 max-w-[48ch] font-body text-base leading-[1.95] text-neutral-500 sm:text-lg">
+                    {commercialDescription}
                   </p>
 
                   {heroSpecs.length > 0 && (
-                    <div className="mt-8 grid grid-cols-1 gap-5 border-t border-neutral-100 pt-6 sm:grid-cols-3">
+                    <div className="mt-8 grid grid-cols-1 gap-4 border-t border-neutral-200 pt-6 sm:grid-cols-3">
                       {heroSpecs.map((spec) => (
-                        <div key={spec.label}>
+                        <div key={spec.key ?? spec.label} className="min-w-0">
                           <p className="font-body text-[10px] uppercase tracking-[0.22em] text-neutral-400">{spec.label}</p>
-                          <p className="mt-2 font-heading text-[clamp(20px,2vw,28px)] font-700 tracking-tight text-neutral-900">
+                          <p className="mt-2 font-heading text-[clamp(22px,2.15vw,34px)] font-700 tracking-tight text-neutral-900">
                             {spec.value}
                           </p>
                         </div>
@@ -486,52 +599,87 @@ export default function VehiculoDetalle() {
                   )}
                 </div>
 
-                <div className="grid gap-8 border-y border-neutral-200 py-8 xl:grid-cols-[minmax(0,0.84fr)_minmax(0,1.16fr)] xl:items-start">
+                {summarySpecs.length > 0 ? (
+                  <dl className="grid grid-cols-2 gap-x-6 gap-y-6 border-b border-neutral-200 pb-8 sm:grid-cols-3">
+                    {summarySpecs.slice(0, 6).map((spec) => (
+                      <div key={spec.key ?? spec.label} className="min-w-0">
+                        <dt className="font-body text-[10px] uppercase tracking-[0.2em] text-neutral-400">
+                          {spec.label}
+                        </dt>
+                        <dd className="mt-2 font-body text-sm font-semibold leading-relaxed text-neutral-900 sm:text-base">
+                          {spec.value}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : null}
+
+                <div className="relative z-20 grid gap-3 sm:grid-cols-2">
+                  <Link
+                    to="/contacto"
+                    onClick={registerContact}
+                    className="inline-flex items-center justify-center gap-2 rounded-[18px] bg-neutral-900 px-5 py-4 font-body text-sm font-semibold text-white transition-colors duration-200 hover:bg-neutral-800"
+                  >
+                    Solicitar cotización
+                    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M7 17L17 7M17 7H9m8 0v8" />
+                    </svg>
+                  </Link>
+                  <a
+                    href={buildWhatsAppUrl(`Hola, me interesa el ${vehicle.brand} ${vehicle.model} ${vehicle.year} (${vehicle.slug})`)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={registerContact}
+                    className="inline-flex items-center justify-center gap-2 rounded-[18px] border border-neutral-200 bg-white px-5 py-4 font-body text-sm font-semibold text-neutral-900 transition-colors duration-200 hover:border-neutral-900 hover:bg-neutral-50"
+                  >
+                    Hablar con un asesor
+                    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M7 17L17 7M17 7H9m8 0v8" />
+                    </svg>
+                  </a>
+                </div>
+
+                <div className="flex items-start gap-3 border-b border-neutral-200 pb-8">
+                  <span className="mt-1 text-neutral-400">
+                    <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.7} d="M12 21s-6-4.35-6-10a6 6 0 1112 0c0 5.65-6 10-6 10z" />
+                      <circle cx="12" cy="11" r="2.2" strokeWidth="1.7" />
+                    </svg>
+                  </span>
+                  <p className="font-body text-sm leading-relaxed text-neutral-500">
+                    {showroomMessage}
+                  </p>
+                </div>
+
+                <div className="grid gap-8 border-b border-neutral-200 pb-8 sm:grid-cols-2">
                   <div>
                     <p className="font-body text-[10px] uppercase tracking-[0.24em] text-neutral-400">Precio disponible</p>
-                    <p className="mt-4 font-display text-[clamp(48px,5vw,80px)] tracking-tight text-neutral-900">
+                    <p className="mt-4 font-display text-[clamp(46px,4.4vw,74px)] tracking-tight text-neutral-900">
                       {formatPrice(vehicle.price, vehicle.currency)}
                     </p>
                     <p className="mt-4 max-w-sm font-body text-sm leading-relaxed text-neutral-500">
                       {vehicle.condition === 'Nuevo'
-                        ? 'Precio actualizado para entrega inmediata, reserva asistida y coordinación comercial inmediata.'
-                        : 'Unidad lista para evaluación, separación o negociación directa con acompañamiento del equipo comercial.'}
+                        ? 'Precio actualizado para entrega inmediata y coordinación comercial prioritaria.'
+                        : 'Unidad lista para evaluación, separación o negociación directa con acompañamiento comercial.'}
                     </p>
                   </div>
 
-                  {summarySpecs.length > 0 ? (
-                    <dl className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
-                      {summarySpecs.map((spec) => (
-                        <div key={spec.label} className="border-b border-neutral-100 pb-4">
-                          <dt className="font-body text-[10px] uppercase tracking-[0.2em] text-neutral-400">
-                            {spec.label}
-                          </dt>
-                          <dd className="mt-2 font-body text-base font-semibold text-neutral-900">{spec.value}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                  ) : null}
+                  <div>
+                    <p className="font-body text-[10px] uppercase tracking-[0.24em] text-neutral-400">
+                      Financiamiento disponible
+                    </p>
+                    <p className="mt-4 font-heading text-[clamp(24px,2.8vw,42px)] font-700 leading-tight tracking-tight text-neutral-900">
+                      {financeEstimate ? `Desde ${formatPrice(financeEstimate, vehicle.currency)}/mes` : 'Cotiza tu plan'}
+                    </p>
+                    <p className="mt-4 max-w-sm font-body text-sm leading-relaxed text-neutral-500">
+                      {financeEstimate
+                        ? 'Estimado referencial sujeto a inicial, plazo, validación y condiciones del plan.'
+                        : 'Podemos armar una propuesta con inicial, plazo y acompañamiento comercial en minutos.'}
+                    </p>
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3">
-                  {vehicle.location ? (
-                    <span className="inline-flex items-center rounded-full border border-neutral-200 px-4 py-2 font-body text-[11px] uppercase tracking-[0.18em] text-neutral-500">
-                      {vehicle.location}
-                    </span>
-                  ) : null}
-                  {vehicle.color ? (
-                    <span className="inline-flex items-center rounded-full border border-neutral-200 px-4 py-2 font-body text-[11px] uppercase tracking-[0.18em] text-neutral-500">
-                      Color · {vehicle.color}
-                    </span>
-                  ) : null}
-                  {vehicle.category ? (
-                    <span className="inline-flex items-center rounded-full border border-neutral-200 px-4 py-2 font-body text-[11px] uppercase tracking-[0.18em] text-neutral-500">
-                      Categoría · {vehicle.category}
-                    </span>
-                  ) : null}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-4 border-t border-neutral-200 pt-6">
+                <div className="flex flex-wrap items-center gap-4">
                   <a
                     href={buildPhoneUrl()}
                     onClick={registerContact}
@@ -542,50 +690,53 @@ export default function VehiculoDetalle() {
                     </svg>
                     {COMPANY.phoneDisplay}
                   </a>
+                  {vehicle.color ? (
+                    <span className="font-body text-sm text-neutral-400">Color · {vehicle.color}</span>
+                  ) : null}
                 </div>
+
+                {featureList.length > 0 && (
+                  <section className="border-t border-neutral-200 pt-8">
+                    <div className="mb-6 flex items-center gap-3">
+                      <span className="block h-px w-8 bg-b-red" />
+                      <h2 className="font-heading text-lg font-700 uppercase tracking-widest text-neutral-900">
+                        Aspectos destacados
+                      </h2>
+                    </div>
+                    <div className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
+                      {featureList.map((feature) => (
+                        <div key={feature} className="flex items-start gap-3 border-b border-neutral-100 pb-4">
+                          <span className="mt-1.5 h-2 w-2 flex-shrink-0 rounded-full bg-b-red" />
+                          <p className="font-body text-sm leading-relaxed text-neutral-700">{feature}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {specEntries.length > 0 && (
+                  <section className="border-t border-neutral-200 pt-8">
+                    <div className="mb-6 flex items-center gap-3">
+                      <span className="block h-px w-8 bg-b-red" />
+                      <h2 className="font-heading text-lg font-700 uppercase tracking-widest text-neutral-900">
+                        Ficha técnica
+                      </h2>
+                    </div>
+                    <div className="grid grid-cols-1 gap-x-10 sm:grid-cols-2">
+                      {specEntries.map((entry) => (
+                        <div key={entry.key} className="border-b border-neutral-100 py-4">
+                          <p className="mb-1 font-body text-[10px] uppercase tracking-[0.2em] text-neutral-400">
+                            {entry.label}
+                          </p>
+                          <p className="font-body text-sm font-medium leading-relaxed text-neutral-900">
+                            {entry.value}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
               </motion.aside>
-
-              {featureList.length > 0 && (
-                <section className="border-t border-neutral-200 pt-8">
-                  <div className="mb-6 flex items-center gap-3">
-                    <span className="block h-px w-8 bg-b-red" />
-                    <h2 className="font-heading text-lg font-700 uppercase tracking-widest text-neutral-900">
-                      Aspectos destacados
-                    </h2>
-                  </div>
-                  <div className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
-                    {featureList.map((feature) => (
-                      <div key={feature} className="flex items-start gap-3 border-b border-neutral-100 pb-4">
-                        <span className="mt-1.5 h-2 w-2 flex-shrink-0 rounded-full bg-b-red" />
-                        <p className="font-body text-sm leading-relaxed text-neutral-700">{feature}</p>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {specEntries.length > 0 && (
-                <section className="border-t border-neutral-200 pt-8">
-                  <div className="mb-6 flex items-center gap-3">
-                    <span className="block h-px w-8 bg-b-red" />
-                    <h2 className="font-heading text-lg font-700 uppercase tracking-widest text-neutral-900">
-                      Ficha técnica
-                    </h2>
-                  </div>
-                  <div className="grid grid-cols-1 gap-x-10 sm:grid-cols-2">
-                    {specEntries.map((entry) => (
-                      <div key={entry.key} className="border-b border-neutral-100 py-4">
-                        <p className="mb-1 font-body text-[10px] uppercase tracking-[0.2em] text-neutral-400">
-                          {entry.label}
-                        </p>
-                        <p className="font-body text-sm font-medium leading-relaxed text-neutral-900">
-                          {entry.value}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              )}
             </div>
           </div>
         </div>

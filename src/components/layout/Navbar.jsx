@@ -351,6 +351,7 @@ export default function Navbar() {
     const sectionId = openDesktopSectionId || currentSectionId || 'services'
     return navigationSections.find((section) => section.id === sectionId) ?? navigationSections[0]
   }, [currentSectionId, openDesktopSectionId])
+  const isDesktopMenuOpen = Boolean(openDesktopSectionId)
 
   const clearCloseTimer = useCallback(() => {
     if (closeTimerRef.current) {
@@ -605,14 +606,20 @@ export default function Navbar() {
         </div>
       </nav>
 
-      <div className="absolute inset-x-0 top-full hidden md:block">
+      <div
+        aria-hidden={!isDesktopMenuOpen}
+        inert={isDesktopMenuOpen ? undefined : ''}
+        className={`absolute inset-x-0 top-full hidden md:block ${
+          isDesktopMenuOpen ? 'pointer-events-auto' : 'pointer-events-none'
+        }`}
+      >
         <div
           id={`mega-menu-${displayedDesktopSection.id}`}
-          aria-hidden={!openDesktopSectionId}
+          aria-hidden={!isDesktopMenuOpen}
           className={`mx-auto mt-3 max-w-6xl px-4 transition-all duration-200 ease-out sm:px-6 lg:px-8 ${
-            openDesktopSectionId
-              ? 'translate-y-0 opacity-100 pointer-events-auto'
-              : '-translate-y-2 opacity-0 pointer-events-none'
+            isDesktopMenuOpen
+              ? 'visible translate-y-0 opacity-100 pointer-events-auto'
+              : 'invisible -translate-y-2 opacity-0 pointer-events-none'
           }`}
         >
           <div className="overflow-hidden rounded-[30px] border border-neutral-200/80 bg-white/95 shadow-[0_36px_90px_rgba(15,23,42,0.12)] backdrop-blur-xl">
@@ -665,8 +672,10 @@ export default function Navbar() {
 
       <div
         id="mobile-site-menu"
+        aria-hidden={!mobileMenuOpen}
+        inert={mobileMenuOpen ? undefined : ''}
         className={`overflow-hidden border-t border-neutral-200 bg-white transition-[max-height,opacity] duration-300 ease-out md:hidden ${
-          mobileMenuOpen ? 'max-h-[80vh] opacity-100' : 'max-h-0 opacity-0'
+          mobileMenuOpen ? 'max-h-[80vh] opacity-100 pointer-events-auto' : 'max-h-0 opacity-0 pointer-events-none'
         }`}
       >
         <div className="space-y-3 px-4 pb-5 pt-4">

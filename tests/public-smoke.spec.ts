@@ -175,19 +175,21 @@ test.beforeEach(async ({ page }) => {
     })
   })
 
-  await page.route('**/api/vehicles/featured*', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        data: inventoryVehicles.filter((vehicle) => vehicle.featured),
-      }),
-    })
-  })
-
   await page.route('**/api/vehicles/*', async (route) => {
     const requestUrl = new URL(route.request().url())
     const slug = requestUrl.pathname.split('/').at(-1)
+
+    if (slug === 'featured') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          data: inventoryVehicles.filter((vehicle) => vehicle.featured),
+        }),
+      })
+      return
+    }
+
     const vehicle = inventoryVehicles.find((item) => item.slug === slug)
 
     if (!vehicle) {
@@ -232,6 +234,17 @@ test.beforeEach(async ({ page }) => {
       }),
     })
   })
+
+  await page.route('**/api/campaigns/active*', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: null,
+      }),
+    })
+  })
 })
 
 test('home renders public inventory cards from the live API contract', async ({ page }) => {
@@ -242,17 +255,56 @@ test('home renders public inventory cards from the live API contract', async ({ 
   await expect(page.getByRole('button', { name: /Ver inventario/i }).first()).toBeVisible()
 })
 
+test('home keeps the mega menu closed without blocking public CTAs or featured cards', async ({ page }) => {
+  await page.goto('/')
+
+  const blockingLayer = await page.evaluate(() => {
+    const header = document.querySelector('header')
+    if (!header) return null
+
+    const rect = header.getBoundingClientRect()
+    const target = document.elementFromPoint(window.innerWidth / 2, rect.bottom + 48)
+    if (!target) return null
+
+    return {
+      tag: target.tagName,
+      className: target.className,
+      ariaLabel: target.getAttribute('aria-label'),
+      pointerEvents: window.getComputedStyle(target).pointerEvents,
+    }
+  })
+
+  expect(blockingLayer?.className ?? '').not.toContain('absolute inset-x-0 top-full hidden md:block')
+
+  await expect(page.getByText(/vehiculos destacados|vehiculos recientes/i)).toBeVisible()
+
+  const inventoryShortcut = page.getByRole('link', { name: /ver todo/i })
+  await expect(inventoryShortcut).toBeVisible()
+  await inventoryShortcut.click()
+  await expect(page).toHaveURL(/\/inventario$/)
+
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: /Encuentra tu próximo vehículo/i })).toBeVisible()
+
+  const featuredVehicleCard = page.getByRole('link', { name: /ver detalle de toyota prado 2026/i })
+  await expect(featuredVehicleCard).toBeVisible()
+  await featuredVehicleCard.click()
+
+  await expect(page).toHaveURL(/\/vehiculo\/toyota-prado-2026$/)
+  await expect(page.getByRole('heading', { name: 'Prado' })).toBeVisible()
+})
+
 test('inventory applies the public search flow without request storms or blank states', async ({ page }) => {
   await page.goto('/inventario')
 
   await expect(page.getByRole('heading', { name: 'Inventario', exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Prado', exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Corolla', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: /ver detalle de toyota prado 2026/i })).toBeVisible()
+  await expect(page.getByRole('link', { name: /ver detalle de toyota corolla 2026/i })).toBeVisible()
 
   await page.getByPlaceholder('Buscar Toyota, Prado, diesel...').fill('Prado')
 
-  await expect(page.getByRole('link', { name: 'Prado', exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Corolla', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: /ver detalle de toyota prado 2026/i })).toBeVisible()
+  await expect(page.getByRole('link', { name: /ver detalle de toyota corolla 2026/i })).toHaveCount(0)
 })
 
 test('vehicle detail resolves by slug and keeps related inventory visible', async ({ page }) => {
