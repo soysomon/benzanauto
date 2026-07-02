@@ -5,15 +5,15 @@ import { prefetchRoute } from '../../lib/routeModules'
 const MEDIA_SLIDES = [
   {
     type: 'image',
-    src: '/images/toyota_land-cruiser.avif',
+    src: '/images/slide2.png',
     duration: 5500,
     label: 'Land Cruiser 300',
   },
   {
     type: 'image',
-    src: '/images/isuzu-dmax-terreno-abrupto.jpeg',
+    src: '/images/slide3.png',
     duration: 5500,
-    label: 'Hilux Double Cab',
+    label: 'Slides Benzan Auto',
   },
   {
     type: 'youtube',
@@ -22,7 +22,7 @@ const MEDIA_SLIDES = [
   },
   {
     type: 'image',
-    src: '/images/banner-desktop.webp',
+    src: '/images/slide1.png',
     duration: 5500,
     label: 'Fortuner 4x4',
   },
