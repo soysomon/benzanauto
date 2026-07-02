@@ -255,6 +255,57 @@ test('home renders public inventory cards from the live API contract', async ({ 
   await expect(page.getByRole('button', { name: /Ver inventario/i }).first()).toBeVisible()
 })
 
+test('services carousel supports full-card navigation and drag without accidental opens', async ({ page }) => {
+  await page.goto('/')
+  await page.mouse.wheel(0, 1400)
+
+  await expect(page.getByRole('heading', { name: /Nuestros Servicios/i })).toBeVisible()
+
+  const serviceCardLink = page.getByRole('link', { name: /ver detalle de servicio toyota/i })
+  await expect(serviceCardLink).toBeVisible()
+  await serviceCardLink.click()
+
+  await expect(page).toHaveURL(/\/taller$/)
+
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: /Nuestros Servicios/i })).toBeVisible()
+
+  const carousel = page.getByRole('region', { name: /Carrusel horizontal de servicios Benzan/i })
+  await carousel.evaluate((node) => {
+    node.scrollIntoView({ block: 'center', inline: 'nearest' })
+  })
+  await page.waitForTimeout(120)
+
+  const beforeScrollLeft = await carousel.evaluate((node) => node.scrollLeft)
+  const dragCoordinates = await carousel.evaluate((node) => {
+    const rect = node.getBoundingClientRect()
+    const visibleTop = Math.max(rect.top, 24)
+    const visibleBottom = Math.min(rect.bottom, window.innerHeight - 24)
+    const y = visibleTop + Math.max((visibleBottom - visibleTop) * 0.45, 12)
+
+    return {
+      startX: rect.left + rect.width * 0.68,
+      endX: rect.left + rect.width * 0.28,
+      y,
+    }
+  })
+
+  await page.mouse.move(dragCoordinates.startX, dragCoordinates.y)
+  await page.mouse.down()
+  await page.mouse.move(dragCoordinates.endX, dragCoordinates.y, { steps: 14 })
+  await page.mouse.up()
+  await page.waitForTimeout(250)
+
+  const afterScrollLeft = await carousel.evaluate((node) => node.scrollLeft)
+  expect(afterScrollLeft).toBeGreaterThan(beforeScrollLeft + 5)
+  await expect(page).toHaveURL(/\/$/)
+
+  const nextArrow = page.getByRole('button', { name: /Desplazar servicios hacia la derecha/i }).first()
+  await expect(nextArrow).toBeVisible()
+  await nextArrow.click()
+  await expect.poll(async () => carousel.evaluate((node) => node.scrollLeft)).toBeGreaterThan(afterScrollLeft)
+})
+
 test('home keeps the mega menu closed without blocking public CTAs or featured cards', async ({ page }) => {
   await page.goto('/')
 

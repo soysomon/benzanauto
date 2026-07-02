@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { prefetchRoute } from '../../lib/routeModules'
 
 const SLIDES = [
   {
@@ -37,13 +38,34 @@ const SLIDES = [
   },
 ]
 
-const DRAG_THRESHOLD_PX = 6
+const DRAG_THRESHOLD_PX = 8
 const EDGE_TOLERANCE_PX = 12
+const MOMENTUM_STOP_VELOCITY = 0.02
+const MOMENTUM_FRICTION_MS = 280
 
-function ServiceCard({ slide }) {
+function getPrefetchTarget(value = '') {
+  if (!value) return ''
+  return value.split('?')[0].split('#')[0]
+}
+
+function preventNativeDrag(event) {
+  event.preventDefault()
+}
+
+function ServiceCard({ slide, warmRoute }) {
+  const detailLabel = useMemo(() => `Ver detalle de ${slide.title}`, [slide.title])
+
   return (
-    <article
-      className="group relative isolate h-[clamp(420px,34vw,620px)] w-full overflow-hidden rounded-[30px] border border-neutral-200/80 bg-neutral-950 shadow-[0_18px_48px_rgba(15,23,42,0.12)]"
+    <Link
+      to={slide.ctaLink}
+      aria-label={detailLabel}
+      draggable={false}
+      onDragStart={preventNativeDrag}
+      onMouseEnter={() => warmRoute(slide.ctaLink)}
+      onFocus={() => warmRoute(slide.ctaLink)}
+      onTouchStart={() => warmRoute(slide.ctaLink)}
+      className="group relative block h-[clamp(420px,34vw,620px)] w-full cursor-pointer overflow-hidden rounded-[30px] border border-neutral-200/80 bg-neutral-950 shadow-[0_18px_48px_rgba(15,23,42,0.12)] transition-transform duration-300 hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-b-red focus-visible:ring-offset-4 focus-visible:ring-offset-white"
+      data-service-card={slide.id}
     >
       {slide.video ? (
         <video
@@ -61,12 +83,13 @@ function ServiceCard({ slide }) {
           alt={slide.title}
           loading="lazy"
           decoding="async"
-          className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+          draggable={false}
+          className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03] group-focus-visible:scale-[1.03]"
         />
       )}
 
-      <div className="absolute inset-0 bg-black/12" />
-      <div className="absolute inset-0 bg-gradient-to-t from-black/78 via-black/20 to-black/6" />
+      <div className="pointer-events-none absolute inset-0 bg-black/12" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/78 via-black/20 to-black/6" />
 
       <div className="relative flex h-full flex-col justify-between p-6 sm:p-7 lg:p-8">
         <div className="max-w-[26rem]">
@@ -103,37 +126,65 @@ function ServiceCard({ slide }) {
             ))}
           </ul>
 
-          <div className="mt-7">
-            <Link
-              to={slide.ctaLink}
-              className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 font-body text-xs font-semibold uppercase tracking-[0.18em] text-neutral-900 transition-all duration-200 hover:bg-neutral-100 hover:shadow-[0_10px_32px_rgba(255,255,255,0.22)]"
-            >
-              {slide.cta}
-              <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-              </svg>
-            </Link>
+          <div className="mt-7 inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 font-body text-xs font-semibold uppercase tracking-[0.18em] text-neutral-900 transition-all duration-200 group-hover:bg-neutral-100 group-hover:shadow-[0_10px_32px_rgba(255,255,255,0.22)]">
+            <span>{slide.cta}</span>
+            <svg className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
           </div>
         </div>
       </div>
-    </article>
+    </Link>
   )
 }
 
 export default function ServicesCarousel() {
   const scrollRef = useRef(null)
+  const momentumFrameRef = useRef(null)
+  const clearClickBlockTimerRef = useRef(null)
+  const detachDragListenersRef = useRef(null)
   const dragStateRef = useRef({
     active: false,
     moved: false,
     startX: 0,
     startScrollLeft: 0,
-    pointerId: null,
+    lastX: 0,
+    lastTimestamp: 0,
+    velocity: 0,
   })
-  const blockClickRef = useRef(false)
+  const suppressClickRef = useRef(false)
 
   const [canScrollPrev, setCanScrollPrev] = useState(false)
   const [canScrollNext, setCanScrollNext] = useState(true)
   const [isDragging, setIsDragging] = useState(false)
+
+  const warmRoute = useCallback((path) => {
+    const target = getPrefetchTarget(path)
+    if (!target || target.startsWith('http') || target.startsWith('mailto:') || target.startsWith('tel:')) return
+    void prefetchRoute(target)
+  }, [])
+
+  const clearSuppressedClick = useCallback(() => {
+    if (clearClickBlockTimerRef.current) {
+      window.clearTimeout(clearClickBlockTimerRef.current)
+      clearClickBlockTimerRef.current = null
+    }
+    suppressClickRef.current = false
+  }, [])
+
+  const detachDragListeners = useCallback(() => {
+    if (typeof detachDragListenersRef.current === 'function') {
+      detachDragListenersRef.current()
+      detachDragListenersRef.current = null
+    }
+  }, [])
+
+  const stopMomentum = useCallback(() => {
+    if (momentumFrameRef.current) {
+      window.cancelAnimationFrame(momentumFrameRef.current)
+      momentumFrameRef.current = null
+    }
+  }, [])
 
   const updateEdgeState = useCallback(() => {
     const element = scrollRef.current
@@ -144,43 +195,61 @@ export default function ServicesCarousel() {
     setCanScrollNext(element.scrollLeft < maxScrollLeft - EDGE_TOLERANCE_PX)
   }, [])
 
+  const startMomentum = useCallback((initialVelocity) => {
+    const element = scrollRef.current
+    if (!element || Math.abs(initialVelocity) < MOMENTUM_STOP_VELOCITY) {
+      updateEdgeState()
+      return
+    }
+
+    stopMomentum()
+
+    let velocity = initialVelocity
+    let lastTimestamp = performance.now()
+
+    const step = (timestamp) => {
+      const activeElement = scrollRef.current
+      if (!activeElement) {
+        stopMomentum()
+        return
+      }
+
+      const deltaTime = timestamp - lastTimestamp
+      lastTimestamp = timestamp
+
+      activeElement.scrollLeft += velocity * deltaTime
+      const maxScrollLeft = Math.max(0, activeElement.scrollWidth - activeElement.clientWidth)
+      const atStart = activeElement.scrollLeft <= 0.5
+      const atEnd = activeElement.scrollLeft >= maxScrollLeft - 0.5
+
+      velocity *= Math.exp(-deltaTime / MOMENTUM_FRICTION_MS)
+      updateEdgeState()
+
+      if (Math.abs(velocity) < MOMENTUM_STOP_VELOCITY || atStart || atEnd) {
+        stopMomentum()
+        updateEdgeState()
+        return
+      }
+
+      momentumFrameRef.current = window.requestAnimationFrame(step)
+    }
+
+    momentumFrameRef.current = window.requestAnimationFrame(step)
+  }, [stopMomentum, updateEdgeState])
+
   const scrollByViewport = useCallback((direction) => {
     const element = scrollRef.current
     if (!element) return
 
-    const amount = Math.max(element.clientWidth * 0.72, 320)
+    stopMomentum()
+    clearSuppressedClick()
+
+    const amount = Math.max(element.clientWidth * 0.84, 320)
     element.scrollBy({
       left: amount * direction,
       behavior: 'smooth',
     })
-  }, [])
-
-  const handleWheel = useCallback((event) => {
-    const element = scrollRef.current
-    if (!element) return
-
-    const absDeltaX = Math.abs(event.deltaX)
-    const absDeltaY = Math.abs(event.deltaY)
-    const horizontalIntent = absDeltaX >= 18 && absDeltaX > absDeltaY * 1.35
-    const horizontalDelta = horizontalIntent ? event.deltaX : 0
-    const shiftDelta = event.shiftKey && absDeltaY > 0 ? event.deltaY : 0
-    const delta = horizontalDelta || shiftDelta
-
-    if (!delta || Math.abs(delta) < 10) return
-
-    const maxScrollLeft = Math.max(0, element.scrollWidth - element.clientWidth)
-    if (maxScrollLeft <= 0) return
-
-    const atStart = element.scrollLeft <= EDGE_TOLERANCE_PX
-    const atEnd = element.scrollLeft >= maxScrollLeft - EDGE_TOLERANCE_PX
-
-    if ((delta < 0 && atStart) || (delta > 0 && atEnd)) return
-
-    if (event.cancelable) {
-      event.preventDefault()
-    }
-    element.scrollLeft += delta
-  }, [])
+  }, [clearSuppressedClick, stopMomentum])
 
   useEffect(() => {
     const element = scrollRef.current
@@ -193,6 +262,9 @@ export default function ServicesCarousel() {
 
     element.addEventListener('scroll', handleScroll, { passive: true })
     resizeObserver.observe(element)
+    if (element.firstElementChild) {
+      resizeObserver.observe(element.firstElementChild)
+    }
 
     return () => {
       element.removeEventListener('scroll', handleScroll)
@@ -200,66 +272,122 @@ export default function ServicesCarousel() {
     }
   }, [updateEdgeState])
 
-  const endDrag = useCallback(() => {
+  useEffect(() => () => {
+    stopMomentum()
+    detachDragListeners()
+    clearSuppressedClick()
+  }, [clearSuppressedClick, detachDragListeners, stopMomentum])
+
+  const endDrag = useCallback((shouldLaunchMomentum = true) => {
     if (!dragStateRef.current.active) return
 
+    detachDragListeners()
+
+    const velocity = dragStateRef.current.moved ? dragStateRef.current.velocity : 0
     dragStateRef.current.active = false
-    dragStateRef.current.pointerId = null
     setIsDragging(false)
-    updateEdgeState()
-  }, [updateEdgeState])
 
-  const handlePointerDown = useCallback((event) => {
-    if (event.pointerType !== 'mouse' || event.button !== 0) return
-    if (event.target.closest('a, button')) return
-
-    const element = scrollRef.current
-    if (!element) return
-
-    dragStateRef.current = {
-      active: true,
-      moved: false,
-      startX: event.clientX,
-      startScrollLeft: element.scrollLeft,
-      pointerId: event.pointerId,
-    }
-    blockClickRef.current = false
-    setIsDragging(true)
-    element.setPointerCapture?.(event.pointerId)
-  }, [])
-
-  const handlePointerMove = useCallback((event) => {
-    const element = scrollRef.current
-    if (!dragStateRef.current.active || !element) return
-
-    const deltaX = event.clientX - dragStateRef.current.startX
-    if (Math.abs(deltaX) > DRAG_THRESHOLD_PX) {
-      dragStateRef.current.moved = true
-      blockClickRef.current = true
+    if (dragStateRef.current.moved) {
+      suppressClickRef.current = true
+      if (clearClickBlockTimerRef.current) {
+        window.clearTimeout(clearClickBlockTimerRef.current)
+      }
+      clearClickBlockTimerRef.current = window.setTimeout(() => {
+        suppressClickRef.current = false
+      }, 180)
     }
 
-    element.scrollLeft = dragStateRef.current.startScrollLeft - deltaX
-  }, [])
-
-  const handlePointerUp = useCallback((event) => {
-    const element = scrollRef.current
-    if (dragStateRef.current.pointerId !== null) {
-      element?.releasePointerCapture?.(dragStateRef.current.pointerId)
+    if (shouldLaunchMomentum && Math.abs(velocity) >= MOMENTUM_STOP_VELOCITY) {
+      startMomentum(velocity)
+    } else {
+      updateEdgeState()
     }
-    endDrag()
-  }, [endDrag])
+  }, [detachDragListeners, startMomentum, updateEdgeState])
 
-  const handlePointerCancel = useCallback(() => {
-    endDrag()
-  }, [endDrag])
+  useEffect(() => {
+    const element = scrollRef.current
+    if (!element) return undefined
+
+    const handleMouseDown = (event) => {
+      if (event.button !== 0) return
+      if (event.target.closest('button')) return
+
+      stopMomentum()
+      clearSuppressedClick()
+
+      dragStateRef.current = {
+        active: true,
+        moved: false,
+        startX: event.clientX,
+        startScrollLeft: element.scrollLeft,
+        lastX: event.clientX,
+        lastTimestamp: performance.now(),
+        velocity: 0,
+      }
+
+      setIsDragging(true)
+
+      const handleMouseMove = (moveEvent) => {
+        if (!dragStateRef.current.active) return
+
+        const activeElement = scrollRef.current
+        if (!activeElement) return
+
+        const deltaX = moveEvent.clientX - dragStateRef.current.startX
+        const currentTimestamp = performance.now()
+        const deltaTime = Math.max(currentTimestamp - dragStateRef.current.lastTimestamp, 1)
+
+        if (Math.abs(deltaX) > DRAG_THRESHOLD_PX) {
+          dragStateRef.current.moved = true
+        }
+
+        if (!dragStateRef.current.moved) {
+          dragStateRef.current.lastX = moveEvent.clientX
+          dragStateRef.current.lastTimestamp = currentTimestamp
+          return
+        }
+
+        moveEvent.preventDefault()
+        activeElement.scrollLeft = dragStateRef.current.startScrollLeft - deltaX
+        dragStateRef.current.velocity = (dragStateRef.current.lastX - moveEvent.clientX) / deltaTime
+        dragStateRef.current.lastX = moveEvent.clientX
+        dragStateRef.current.lastTimestamp = currentTimestamp
+      }
+
+      const handleMouseUp = () => {
+        endDrag(true)
+      }
+
+      const handleWindowBlur = () => {
+        endDrag(false)
+      }
+
+      window.addEventListener('mousemove', handleMouseMove)
+      window.addEventListener('mouseup', handleMouseUp)
+      window.addEventListener('blur', handleWindowBlur)
+
+      detachDragListenersRef.current = () => {
+        window.removeEventListener('mousemove', handleMouseMove)
+        window.removeEventListener('mouseup', handleMouseUp)
+        window.removeEventListener('blur', handleWindowBlur)
+      }
+    }
+
+    element.addEventListener('mousedown', handleMouseDown)
+
+    return () => {
+      element.removeEventListener('mousedown', handleMouseDown)
+    }
+  }, [clearSuppressedClick, endDrag, stopMomentum])
 
   const handleClickCapture = useCallback((event) => {
-    if (!blockClickRef.current) return
+    if (!suppressClickRef.current) return
+    if (!event.target.closest('a')) return
 
     event.preventDefault()
     event.stopPropagation()
-    blockClickRef.current = false
-  }, [])
+    clearSuppressedClick()
+  }, [clearSuppressedClick])
 
   const handleKeyDown = useCallback((event) => {
     if (event.key === 'ArrowRight') {
@@ -297,19 +425,12 @@ export default function ServicesCarousel() {
           aria-label="Carrusel horizontal de servicios Benzan"
           aria-roledescription="carrusel"
           tabIndex={0}
-          onWheel={handleWheel}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerCancel}
-          onPointerLeave={handlePointerCancel}
+          onDragStart={preventNativeDrag}
           onClickCapture={handleClickCapture}
           onKeyDown={handleKeyDown}
-          className={`scrollbar-none overflow-x-auto pb-5 pt-1 outline-none ${
-            isDragging ? 'cursor-grabbing select-none' : 'cursor-grab'
-          }`}
+          className={`scrollbar-none overflow-x-auto pb-5 pt-1 outline-none ${isDragging ? 'cursor-grabbing select-none' : 'cursor-grab'}`}
           style={{
-            scrollBehavior: 'smooth',
+            scrollBehavior: 'auto',
             scrollPaddingInline: 'clamp(1.5rem, 6vw, 5.5rem)',
             WebkitOverflowScrolling: 'touch',
             overscrollBehaviorX: 'contain',
@@ -321,9 +442,9 @@ export default function ServicesCarousel() {
               <div
                 key={slide.id}
                 className="min-w-0 flex-none"
-                style={{ width: 'clamp(320px, 82vw, 1080px)' }}
+                style={{ width: 'clamp(320px, 74vw, 1180px)' }}
               >
-                <ServiceCard slide={slide} />
+                <ServiceCard slide={slide} warmRoute={warmRoute} />
               </div>
             ))}
           </div>
@@ -337,7 +458,7 @@ export default function ServicesCarousel() {
             aria-label="Desplazar servicios hacia la izquierda"
             className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-[18px] border border-neutral-200/90 bg-white/92 text-neutral-700 shadow-[0_12px_28px_rgba(15,23,42,0.08)] backdrop-blur transition-all duration-200 hover:border-neutral-300 hover:text-neutral-900 disabled:pointer-events-none disabled:opacity-30"
           >
-            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
             </svg>
           </button>
@@ -348,7 +469,7 @@ export default function ServicesCarousel() {
             aria-label="Desplazar servicios hacia la derecha"
             className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-[18px] border border-neutral-200/90 bg-white/92 text-neutral-700 shadow-[0_12px_28px_rgba(15,23,42,0.08)] backdrop-blur transition-all duration-200 hover:border-neutral-300 hover:text-neutral-900 disabled:pointer-events-none disabled:opacity-30"
           >
-            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
             </svg>
           </button>
@@ -366,7 +487,7 @@ export default function ServicesCarousel() {
               aria-label="Desplazar servicios hacia la izquierda"
               className="flex h-10 w-10 items-center justify-center rounded-full border border-neutral-200 bg-white text-neutral-700 transition-all duration-200 disabled:opacity-35"
             >
-              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
               </svg>
             </button>
@@ -377,7 +498,7 @@ export default function ServicesCarousel() {
               aria-label="Desplazar servicios hacia la derecha"
               className="flex h-10 w-10 items-center justify-center rounded-full border border-neutral-200 bg-white text-neutral-700 transition-all duration-200 disabled:opacity-35"
             >
-              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
               </svg>
             </button>
