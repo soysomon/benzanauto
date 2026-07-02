@@ -43,7 +43,7 @@ const EDGE_TOLERANCE_PX = 12
 function ServiceCard({ slide }) {
   return (
     <article
-      className="group relative isolate h-[clamp(440px,36vw,640px)] w-full snap-start overflow-hidden rounded-[28px] border border-neutral-200/70 bg-neutral-950 shadow-[0_24px_80px_rgba(15,23,42,0.18)]"
+      className="group relative isolate h-[clamp(420px,34vw,620px)] w-full overflow-hidden rounded-[30px] border border-neutral-200/80 bg-neutral-950 shadow-[0_18px_48px_rgba(15,23,42,0.12)]"
     >
       {slide.video ? (
         <video
@@ -65,8 +65,8 @@ function ServiceCard({ slide }) {
         />
       )}
 
-      <div className="absolute inset-0 bg-gradient-to-r from-black/82 via-black/42 to-black/24" />
-      <div className="absolute inset-0 bg-gradient-to-t from-black/88 via-black/18 to-black/18" />
+      <div className="absolute inset-0 bg-black/12" />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/78 via-black/20 to-black/6" />
 
       <div className="relative flex h-full flex-col justify-between p-6 sm:p-7 lg:p-8">
         <div className="max-w-[26rem]">
@@ -148,11 +148,34 @@ export default function ServicesCarousel() {
     const element = scrollRef.current
     if (!element) return
 
-    const amount = Math.max(element.clientWidth * 0.78, 320)
+    const amount = Math.max(element.clientWidth * 0.72, 320)
     element.scrollBy({
       left: amount * direction,
       behavior: 'smooth',
     })
+  }, [])
+
+  const handleWheel = useCallback((event) => {
+    const element = scrollRef.current
+    if (!element) return
+
+    const horizontalIntent = Math.abs(event.deltaX) > Math.abs(event.deltaY) + 4
+    const horizontalDelta = horizontalIntent ? event.deltaX : 0
+    const shiftDelta = event.shiftKey && Math.abs(event.deltaY) > 0 ? event.deltaY : 0
+    const delta = horizontalDelta || shiftDelta
+
+    if (!delta || Math.abs(delta) < 6) return
+
+    const maxScrollLeft = Math.max(0, element.scrollWidth - element.clientWidth)
+    if (maxScrollLeft <= 0) return
+
+    const atStart = element.scrollLeft <= EDGE_TOLERANCE_PX
+    const atEnd = element.scrollLeft >= maxScrollLeft - EDGE_TOLERANCE_PX
+
+    if ((delta < 0 && atStart) || (delta > 0 && atEnd)) return
+
+    event.preventDefault()
+    element.scrollLeft += delta
   }, [])
 
   useEffect(() => {
@@ -249,7 +272,7 @@ export default function ServicesCarousel() {
 
   return (
     <section className="overflow-hidden bg-white py-12">
-      <div className="mb-7 flex items-end justify-between gap-6 px-6 lg:px-10">
+      <div className="mb-8 flex items-end justify-between gap-6 px-[clamp(1.5rem,4vw,4.5rem)]">
         <div className="max-w-2xl">
           <div className="mb-3 flex items-center gap-4">
             <span className="block h-px w-8 flex-shrink-0 bg-b-red" />
@@ -261,14 +284,54 @@ export default function ServicesCarousel() {
             Desliza libremente con trackpad, touch o arrastre para explorar cada experiencia sin pausas artificiales.
           </p>
         </div>
+      </div>
 
-        <div className="hidden items-center gap-2 md:flex">
+      <div className="relative">
+        <div
+          ref={scrollRef}
+          role="region"
+          aria-label="Carrusel horizontal de servicios Benzan"
+          aria-roledescription="carrusel"
+          tabIndex={0}
+          onWheel={handleWheel}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerCancel}
+          onPointerLeave={handlePointerCancel}
+          onClickCapture={handleClickCapture}
+          onKeyDown={handleKeyDown}
+          className={`scrollbar-none overflow-x-auto pb-5 pt-1 outline-none ${
+            isDragging ? 'cursor-grabbing select-none' : 'cursor-grab'
+          }`}
+          style={{
+            scrollBehavior: 'smooth',
+            scrollPaddingInline: 'clamp(1.5rem, 6vw, 5.5rem)',
+            WebkitOverflowScrolling: 'touch',
+            overscrollBehaviorX: 'contain',
+            touchAction: 'pan-y pinch-zoom',
+          }}
+        >
+          <div className="flex min-w-max gap-[clamp(1rem,1.8vw,1.6rem)] px-[clamp(1.5rem,6vw,5.5rem)]">
+            {SLIDES.map((slide) => (
+              <div
+                key={slide.id}
+                className="min-w-0 flex-none"
+                style={{ width: 'clamp(320px, 82vw, 1080px)' }}
+              >
+                <ServiceCard slide={slide} />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="pointer-events-none absolute inset-y-0 left-0 right-0 hidden items-center justify-between px-[clamp(1rem,3vw,2rem)] md:flex">
           <button
             type="button"
             onClick={() => scrollByViewport(-1)}
             disabled={!canScrollPrev}
             aria-label="Desplazar servicios hacia la izquierda"
-            className="flex h-11 w-11 items-center justify-center rounded-full border border-neutral-200 bg-white text-neutral-700 transition-all duration-200 hover:border-neutral-300 hover:text-neutral-900 disabled:cursor-not-allowed disabled:opacity-35"
+            className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-[18px] border border-neutral-200/90 bg-white/92 text-neutral-700 shadow-[0_12px_28px_rgba(15,23,42,0.08)] backdrop-blur transition-all duration-200 hover:border-neutral-300 hover:text-neutral-900 disabled:pointer-events-none disabled:opacity-30"
           >
             <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -279,53 +342,15 @@ export default function ServicesCarousel() {
             onClick={() => scrollByViewport(1)}
             disabled={!canScrollNext}
             aria-label="Desplazar servicios hacia la derecha"
-            className="flex h-11 w-11 items-center justify-center rounded-full border border-neutral-200 bg-white text-neutral-700 transition-all duration-200 hover:border-neutral-300 hover:text-neutral-900 disabled:cursor-not-allowed disabled:opacity-35"
+            className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-[18px] border border-neutral-200/90 bg-white/92 text-neutral-700 shadow-[0_12px_28px_rgba(15,23,42,0.08)] backdrop-blur transition-all duration-200 hover:border-neutral-300 hover:text-neutral-900 disabled:pointer-events-none disabled:opacity-30"
           >
             <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
             </svg>
           </button>
         </div>
-      </div>
 
-      <div className="relative">
-        <div className="pointer-events-none absolute inset-y-0 left-0 z-10 hidden w-16 bg-gradient-to-r from-white via-white/92 to-transparent lg:block" />
-        <div className="pointer-events-none absolute inset-y-0 right-0 z-10 hidden w-16 bg-gradient-to-l from-white via-white/92 to-transparent lg:block" />
-
-        <div
-          ref={scrollRef}
-          role="region"
-          aria-label="Carrusel horizontal de servicios Benzan"
-          tabIndex={0}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerCancel}
-          onClickCapture={handleClickCapture}
-          onKeyDown={handleKeyDown}
-          className={`scrollbar-none flex snap-x snap-proximity gap-5 overflow-x-auto px-6 pb-4 pt-1 outline-none lg:px-10 ${
-            isDragging ? 'cursor-grabbing select-none' : 'cursor-grab'
-          }`}
-          style={{
-            scrollBehavior: 'smooth',
-            scrollPaddingInline: 'max(1.5rem, 5vw)',
-            WebkitOverflowScrolling: 'touch',
-            overscrollBehaviorX: 'contain',
-            touchAction: 'pan-y pinch-zoom',
-          }}
-        >
-          {SLIDES.map((slide) => (
-            <div
-              key={slide.id}
-              className="min-w-0 flex-none"
-              style={{ width: 'min(1120px, calc(100vw - 3rem))' }}
-            >
-              <ServiceCard slide={slide} />
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-4 flex items-center justify-between px-6 md:hidden lg:px-10">
+        <div className="mt-4 flex items-center justify-between px-[clamp(1.5rem,4vw,4.5rem)] md:hidden">
           <p className="font-body text-[11px] uppercase tracking-[0.18em] text-neutral-400">
             Desliza para explorar
           </p>

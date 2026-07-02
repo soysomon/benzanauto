@@ -95,6 +95,7 @@ function RouteAwareChrome() {
   const location = useLocation()
   const isAdminRoute = location.pathname.startsWith('/admin')
   const isHomepage = location.pathname === '/'
+  const isVehicleDetailRoute = location.pathname.startsWith('/vehiculo/')
   const deferredPublicChromeReady = useIdleActivation(!isAdminRoute)
 
   return (
@@ -117,7 +118,7 @@ function RouteAwareChrome() {
         </Suspense>
       ) : null}
       {!isAdminRoute ? <Footer /> : null}
-      {!isAdminRoute && deferredPublicChromeReady ? (
+      {!isAdminRoute && !isVehicleDetailRoute && deferredPublicChromeReady ? (
         <Suspense fallback={null}>
           <ChatWidget />
         </Suspense>

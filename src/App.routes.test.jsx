@@ -139,6 +139,17 @@ describe('App critical routing', () => {
     expect(screen.queryByTestId('promo-campaign-modal')).not.toBeInTheDocument()
   })
 
+  it('keeps the vehicle detail route focused by not mounting the floating chat widget there', async () => {
+    window.history.pushState({}, '', '/vehiculo/toyota-prado-2026')
+
+    renderApp()
+
+    expect(await screen.findByText('Vehiculo Detalle Page')).toBeInTheDocument()
+    expect(screen.getByTestId('navbar')).toBeInTheDocument()
+    expect(screen.getByTestId('footer')).toBeInTheDocument()
+    expect(screen.queryByTestId('chat-widget')).not.toBeInTheDocument()
+  })
+
   it('redirects /login to /admin-login and removes public chrome', async () => {
     window.history.pushState({}, '', '/login')
 

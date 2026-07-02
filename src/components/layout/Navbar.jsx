@@ -636,7 +636,7 @@ export default function Navbar() {
                   onClick={closeDesktopMenu}
                   onMouseEnter={() => warmRoute(displayedDesktopSection.path)}
                   onFocus={() => warmRoute(displayedDesktopSection.path)}
-                  className="mt-8 inline-flex items-center gap-2 rounded-full bg-neutral-950 px-5 py-2.5 font-body text-xs font-semibold uppercase tracking-[0.18em] text-white transition-colors duration-200 hover:bg-neutral-800"
+                  className="mt-8 inline-flex min-w-fit items-center gap-2 whitespace-nowrap rounded-full bg-neutral-950 px-5 py-2.5 font-body text-[11px] font-semibold uppercase tracking-[0.16em] text-white transition-colors duration-200 hover:bg-neutral-800"
                 >
                   {displayedDesktopSection.primaryCtaLabel}
                   <ArrowIcon />
