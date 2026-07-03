@@ -5,6 +5,7 @@ import { prefetchRoute } from '../../lib/routeModules'
 const YOUTUBE_END_BUFFER_MS = 10_000
 const YOUTUBE_DEFAULT_DURATION_MS = 60_000
 const YOUTUBE_MIN_ADVANCE_MS = 6_000
+const YOUTUBE_EMBED_HOST = 'https://www.youtube-nocookie.com'
 
 let youtubeIframeApiPromise
 
@@ -25,6 +26,7 @@ const MEDIA_SLIDES = [
     type: 'youtube',
     videoId: '0BlPS65WN5Q',
     label: 'Hilux en acción',
+    poster: '/images/slide2.png',
   },
   {
     type: 'image',
@@ -93,13 +95,20 @@ function loadYouTubeIframeApi() {
   return youtubeIframeApiPromise
 }
 
-function YouTubeBackground({ videoId, onDurationReady, onEnd }) {
+function YouTubeBackground({ videoId, posterSrc, onDurationReady, onEnd }) {
   const containerRef = useRef(null)
   const playerRef = useRef(null)
   const durationProbeRef = useRef(null)
+  const callbacksRef = useRef({ onDurationReady, onEnd })
+  const [loadFailed, setLoadFailed] = useState(false)
+
+  useEffect(() => {
+    callbacksRef.current = { onDurationReady, onEnd }
+  }, [onDurationReady, onEnd])
 
   useEffect(() => {
     let cancelled = false
+    setLoadFailed(false)
 
     const clearDurationProbe = () => {
       if (durationProbeRef.current) {
@@ -112,7 +121,7 @@ function YouTubeBackground({ videoId, onDurationReady, onEnd }) {
       const durationSeconds = playerRef.current?.getDuration?.()
       if (!durationSeconds || Number.isNaN(durationSeconds)) return false
 
-      onDurationReady(durationSeconds * 1000)
+      callbacksRef.current.onDurationReady(durationSeconds * 1000)
       clearDurationProbe()
       return true
     }
@@ -138,6 +147,7 @@ function YouTubeBackground({ videoId, onDurationReady, onEnd }) {
         if (cancelled || !containerRef.current) return
 
         playerRef.current = new YT.Player(containerRef.current, {
+          host: YOUTUBE_EMBED_HOST,
           videoId,
           playerVars: {
             autoplay: 1,
@@ -170,14 +180,15 @@ function YouTubeBackground({ videoId, onDurationReady, onEnd }) {
               }
 
               if (event.data === YT.PlayerState.ENDED) {
-                onEnd()
+                callbacksRef.current.onEnd()
               }
             },
           },
         })
       })
       .catch(() => {
-        onDurationReady(YOUTUBE_DEFAULT_DURATION_MS)
+        setLoadFailed(true)
+        callbacksRef.current.onDurationReady(YOUTUBE_DEFAULT_DURATION_MS)
       })
 
     return () => {
@@ -189,10 +200,20 @@ function YouTubeBackground({ videoId, onDurationReady, onEnd }) {
         playerRef.current = null
       }
     }
-  }, [onDurationReady, onEnd, videoId])
+  }, [videoId])
 
   return (
     <div className="absolute inset-0 overflow-hidden">
+      {loadFailed && posterSrc ? (
+        <img
+          src={posterSrc}
+          alt="Vista previa del video destacado"
+          className="absolute inset-0 h-full w-full object-cover object-center"
+          loading="eager"
+          fetchpriority="high"
+          decoding="async"
+        />
+      ) : null}
       <div ref={containerRef} className="absolute inset-0" />
     </div>
   )
@@ -211,7 +232,7 @@ function MediaSlide({ slide, active, onDurationReady, onEnd }) {
           src={slide.src}
           alt={slide.label}
           loading={getSlideKey(slide) === getSlideKey(MEDIA_SLIDES[0]) ? 'eager' : 'lazy'}
-          fetchPriority={getSlideKey(slide) === getSlideKey(MEDIA_SLIDES[0]) ? 'high' : 'auto'}
+          fetchpriority={getSlideKey(slide) === getSlideKey(MEDIA_SLIDES[0]) ? 'high' : 'auto'}
           decoding="async"
           className={`h-full w-full object-cover object-center transition-transform duration-[6500ms] ease-linear ${
             active ? 'scale-100' : 'scale-[1.05]'
@@ -222,6 +243,7 @@ function MediaSlide({ slide, active, onDurationReady, onEnd }) {
       {slide.type === 'youtube' && active ? (
         <YouTubeBackground
           videoId={slide.videoId}
+          posterSrc={slide.poster}
           onDurationReady={onDurationReady}
           onEnd={onEnd}
         />
@@ -255,7 +277,7 @@ function HeroProgress({ progressKey, durationMs }) {
   )
 }
 
-function MediaBackground({ current, onGoTo }) {
+export function MediaBackground({ current, onGoTo }) {
   const activeSlide = MEDIA_SLIDES[current]
   const [youtubeDurationMs, setYoutubeDurationMs] = useState(null)
   const handleYoutubeDurationReady = useCallback((durationMs) => {
