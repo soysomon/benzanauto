@@ -142,7 +142,7 @@ const navigationSections = [
         icon: GlassIcon,
       },
       {
-        label: 'Bomba Texaco',
+        label: 'Texaco Benzan',
         path: '/bomba-gasolina',
         description: 'Estación certificada con premium, diésel, GLP y conveniencia.',
         icon: FuelIcon,

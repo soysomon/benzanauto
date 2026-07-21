@@ -28,7 +28,7 @@ const SLIDES = [
   {
     id: 'gasolina',
     category: 'Estacion de Servicio',
-    title: 'Bomba Texaco',
+    title: 'Texaco Benzan',
     subtitle: 'Estacion certificada · Abierta 24 / 7',
     features: ['Gasolina regular y premium', 'Diesel y GLP disponibles', 'Tienda de conveniencia'],
     cta: 'Mas informacion',
