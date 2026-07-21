@@ -1,7 +1,9 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { COMPANY, buildPhoneUrl, buildWhatsAppUrl } from '../../shared/company.js'
 import { procesoServicio, tallerServices } from '../data/services'
+import { fetchVehicleMakes, fetchVehicleModels, fetchVehicleYears } from '../lib/vehicleEnrichmentApi'
+import VehicleSearchSelect from '../components/ui/VehicleSearchSelect'
 
 const iconMap = {
   wrench: (
@@ -197,23 +199,111 @@ function Step2({ date, time, onDate, onTime }) {
 }
 
 /* ── Step 3: Datos del vehículo ── */
+const TEXT_FIELDS = [
+  { key: 'nombre',   label: 'Tu nombre',           placeholder: 'Ej. Juan Pérez',  type: 'text', span: true },
+  { key: 'telefono', label: 'Teléfono / WhatsApp',  placeholder: '(809) 000-0000',  type: 'tel',  span: true },
+]
+
 function Step3({ data, onChange }) {
-  const fields = [
-    { key: 'nombre',   label: 'Tu nombre',        placeholder: 'Ej. Juan Pérez',         type: 'text' },
-    { key: 'telefono', label: 'Teléfono / WhatsApp',placeholder: '(809) 000-0000',        type: 'tel'  },
-    { key: 'marca',    label: 'Marca del vehículo',placeholder: 'Ej. Toyota',             type: 'text' },
-    { key: 'modelo',   label: 'Modelo',            placeholder: 'Ej. Corolla Cross',      type: 'text' },
-    { key: 'año',      label: 'Año',               placeholder: 'Ej. 2022',               type: 'text' },
-    { key: 'placa',    label: 'Placa',             placeholder: 'Ej. A123456',            type: 'text' },
-  ]
+  const [makes, setMakes] = useState([])
+  const [makesLoading, setMakesLoading] = useState(true)
+  const [makesError, setMakesError] = useState(null)
+
+  const [models, setModels] = useState([])
+  const [modelsLoading, setModelsLoading] = useState(false)
+  const [modelsError, setModelsError] = useState(null)
+
+  const [years, setYears] = useState([])
+  const [yearsLoading, setYearsLoading] = useState(false)
+  const [yearsError, setYearsError] = useState(null)
+
+  const requestIdRef = useRef({ models: 0, years: 0 })
+
+  // Load makes once, when the user reaches step 3.
+  useEffect(() => {
+    let cancelled = false
+    setMakesLoading(true)
+    setMakesError(null)
+    fetchVehicleMakes()
+      .then((res) => {
+        if (cancelled) return
+        setMakes((res.makes ?? []).map((m) => ({ value: m.name, label: m.name })))
+      })
+      .catch(() => {
+        if (!cancelled) setMakesError('No se pudieron cargar las marcas. Puedes continuar de todas formas.')
+      })
+      .finally(() => {
+        if (!cancelled) setMakesLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [])
+
+  // Load models whenever the selected make changes.
+  useEffect(() => {
+    if (!data.marca) {
+      setModels([])
+      return
+    }
+    const requestId = ++requestIdRef.current.models
+    setModelsLoading(true)
+    setModelsError(null)
+    fetchVehicleModels(data.marca)
+      .then((res) => {
+        if (requestIdRef.current.models !== requestId) return
+        setModels((res.models ?? []).map((m) => ({ value: m.name, label: m.name })))
+      })
+      .catch(() => {
+        if (requestIdRef.current.models !== requestId) return
+        setModelsError('No se pudieron cargar los modelos. Puedes continuar de todas formas.')
+      })
+      .finally(() => {
+        if (requestIdRef.current.models === requestId) setModelsLoading(false)
+      })
+  }, [data.marca])
+
+  // Load years whenever make + model are both selected.
+  useEffect(() => {
+    if (!data.marca || !data.modelo) {
+      setYears([])
+      return
+    }
+    const requestId = ++requestIdRef.current.years
+    setYearsLoading(true)
+    setYearsError(null)
+    fetchVehicleYears(data.marca, data.modelo)
+      .then((res) => {
+        if (requestIdRef.current.years !== requestId) return
+        setYears((res.years ?? []).map((y) => ({ value: String(y), label: String(y) })))
+      })
+      .catch(() => {
+        if (requestIdRef.current.years !== requestId) return
+        setYearsError('No se pudieron cargar los años. Puedes continuar de todas formas.')
+      })
+      .finally(() => {
+        if (requestIdRef.current.years === requestId) setYearsLoading(false)
+      })
+  }, [data.marca, data.modelo])
+
+  const handleMarcaChange = (marca) => {
+    onChange({ ...data, marca, modelo: '', año: '' })
+  }
+
+  const handleModeloChange = (modelo) => {
+    onChange({ ...data, modelo, año: '' })
+  }
+
+  const handleAñoChange = (año) => {
+    onChange({ ...data, año })
+  }
+
   return (
     <div>
       <p className="font-body text-[11px] font-semibold uppercase tracking-[0.2em] text-neutral-400 mb-4">
         Datos de contacto y vehículo
       </p>
       <div className="grid grid-cols-2 gap-3">
-        {fields.map(f => (
-          <div key={f.key} className={f.key === 'nombre' || f.key === 'telefono' ? 'col-span-2' : ''}>
+        {TEXT_FIELDS.map(f => (
+          <div key={f.key} className={f.span ? 'col-span-2' : ''}>
             <label className="block font-body text-[10px] uppercase tracking-widest text-neutral-400 mb-1.5">{f.label}</label>
             <input
               type={f.type}
@@ -224,6 +314,51 @@ function Step3({ data, onChange }) {
             />
           </div>
         ))}
+
+        <VehicleSearchSelect
+          label="Marca del vehículo"
+          placeholder="Ej. Toyota"
+          value={data.marca || ''}
+          onChange={handleMarcaChange}
+          options={makes}
+          loading={makesLoading}
+          error={makesError}
+        />
+
+        <VehicleSearchSelect
+          label="Modelo"
+          placeholder="Ej. Corolla Cross"
+          disabledPlaceholder="Selecciona una marca primero"
+          value={data.modelo || ''}
+          onChange={handleModeloChange}
+          options={models}
+          disabled={!data.marca}
+          loading={modelsLoading}
+          error={modelsError}
+        />
+
+        <VehicleSearchSelect
+          label="Año"
+          placeholder="Ej. 2022"
+          disabledPlaceholder="Selecciona marca y modelo primero"
+          value={data.año || ''}
+          onChange={handleAñoChange}
+          options={years}
+          disabled={!data.marca || !data.modelo}
+          loading={yearsLoading}
+          error={yearsError}
+        />
+
+        <div>
+          <label className="block font-body text-[10px] uppercase tracking-widest text-neutral-400 mb-1.5">Placa</label>
+          <input
+            type="text"
+            placeholder="Ej. A123456"
+            value={data.placa || ''}
+            onChange={e => onChange({ ...data, placa: e.target.value })}
+            className="w-full bg-white border border-neutral-200 focus:border-b-red/60 text-neutral-900 font-body text-sm px-3 py-2.5 outline-none transition-colors duration-200 placeholder:text-neutral-300"
+          />
+        </div>
       </div>
     </div>
   )
