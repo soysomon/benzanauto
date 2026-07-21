@@ -110,6 +110,10 @@ export const publicVehicleListQuerySchema = z.object({
   orden: z.enum(['default', 'price-asc', 'price-desc', 'year']).optional(),
 })
 
+export const publicRelatedVehicleQuerySchema = z.object({
+  limit: optionalNumberish('El limite', { integer: true, min: 1, max: 8 }),
+})
+
 export const adminVehicleListQuerySchema = z.object({
   page: optionalNumberish('La pagina', { integer: true, min: 1 }),
   limit: optionalNumberish('El limite', { integer: true, min: 1, max: 100 }),

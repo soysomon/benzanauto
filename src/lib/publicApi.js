@@ -4,12 +4,14 @@ import { mapApiVehicle, mapVehicleCollectionResponse } from './vehicleMapper'
 const PUBLIC_LIST_CACHE_TTL_MS = 30_000
 const PUBLIC_FEATURED_CACHE_TTL_MS = 60_000
 const PUBLIC_DETAIL_CACHE_TTL_MS = 60_000
+const PUBLIC_RELATED_CACHE_TTL_MS = 60_000
 const PUBLIC_CAMPAIGN_CACHE_TTL_MS = 15_000
 const CACHE_STORAGE_PREFIX = 'benzan:public-api:v2'
 
 const publicVehicleListCache = new Map()
 const featuredVehicleCache = new Map()
 const publicVehicleDetailCache = new Map()
+const relatedVehicleCache = new Map()
 const publicCampaignCache = new Map()
 const inFlightRequests = new Map()
 
@@ -215,6 +217,43 @@ export async function getVehicleDetail(identifier, options = {}) {
         return setCachedValue(publicVehicleDetailCache, cacheKey, mapApiVehicle(response?.vehicle))
       } catch (error) {
         const fallbackResponse = getLastSuccessfulValue(publicVehicleDetailCache, cacheKey)
+        if (fallbackResponse && [429, 500, 502, 503, 504].includes(error?.status)) {
+          return fallbackResponse
+        }
+
+        throw error
+      }
+    },
+  })
+}
+
+export async function getRelatedVehicles(identifier, params = {}, options = {}) {
+  const {
+    signal,
+    cacheTtlMs = PUBLIC_RELATED_CACHE_TTL_MS,
+    bypassCache = false,
+  } = options
+  const cacheKey = `related:${encodeURIComponent(identifier)}:${buildCacheKey(params)}`
+
+  return runCachedRequest({
+    store: relatedVehicleCache,
+    key: cacheKey,
+    ttlMs: cacheTtlMs,
+    bypassCache,
+    requestFactory: async () => {
+      try {
+        const response = await apiRequest(`/vehicles/${encodeURIComponent(identifier)}/related`, {
+          searchParams: params,
+          signal,
+        })
+
+        return setCachedValue(
+          relatedVehicleCache,
+          cacheKey,
+          Array.isArray(response?.data) ? response.data.map(mapApiVehicle).filter(Boolean) : [],
+        )
+      } catch (error) {
+        const fallbackResponse = getLastSuccessfulValue(relatedVehicleCache, cacheKey)
         if (fallbackResponse && [429, 500, 502, 503, 504].includes(error?.status)) {
           return fallbackResponse
         }

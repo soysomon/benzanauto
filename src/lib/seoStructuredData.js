@@ -1,4 +1,4 @@
-import { COMPANY } from '../../shared/company.js'
+import { COMPANY, buildMapsUrl } from '../../shared/company.js'
 import { buildAbsoluteUrl, getSiteName, getSiteUrl, truncateDescription } from './seo'
 
 export function buildOrganizationStructuredData() {
@@ -27,8 +27,10 @@ export function buildOrganizationStructuredData() {
       '@type': 'PostalAddress',
       streetAddress: COMPANY.addressLine1,
       addressLocality: COMPANY.city,
+      addressRegion: COMPANY.region,
       addressCountry: COMPANY.country,
     },
+    hasMap: buildMapsUrl(),
     areaServed: COMPANY.country,
   }
 }

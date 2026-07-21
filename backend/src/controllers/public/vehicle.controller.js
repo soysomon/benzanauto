@@ -1,6 +1,7 @@
 import { asyncHandler } from '../../utils/async-handler.js'
 import {
   getPublicVehicleBySlug,
+  getRelatedVehicles,
   incrementPublicVehicleContact,
   listFeaturedVehicles,
   listPublicVehicles,
@@ -30,6 +31,12 @@ export const show = asyncHandler(async (req, res) => {
 
   setCatalogCacheHeaders(res, { maxAge: 60, staleWhileRevalidate: 300 })
   res.json({ vehicle })
+})
+
+export const related = asyncHandler(async (req, res) => {
+  const vehicles = await getRelatedVehicles(req.validated.params.slug, req.validated.query)
+  setCatalogCacheHeaders(res, { maxAge: 60, staleWhileRevalidate: 300 })
+  res.json({ data: vehicles })
 })
 
 export const contact = asyncHandler(async (req, res) => {

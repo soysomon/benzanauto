@@ -20,7 +20,7 @@ const SUBJECTS = [
 const INFO = [
   {
     label: 'Dirección',
-    value: `${COMPANY.addressLine1}\n${COMPANY.city}, RD`,
+    value: `${COMPANY.dealerLocationName}\n${COMPANY.plusCode}`,
   },
   {
     label: 'Teléfono',
@@ -265,7 +265,7 @@ export default function Contacto() {
         {/* Pin label */}
         <div className="absolute bottom-8 left-1/2 -translate-x-1/2 bg-white/95 backdrop-blur-sm border border-neutral-200 shadow-sm px-6 py-3 flex items-center gap-3">
           <span className="w-1.5 h-1.5 rounded-full bg-b-red flex-shrink-0" />
-          <span className="font-body text-sm text-neutral-900 whitespace-nowrap">{COMPANY.shortAddress}</span>
+          <span className="font-body text-center text-sm text-neutral-900">{COMPANY.shortAddress}</span>
         </div>
       </motion.section>
     </>

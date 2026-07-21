@@ -48,6 +48,13 @@ export const STATIC_PUBLIC_ROUTES = [
     changefreq: 'monthly',
     priority: '0.7',
   },
+  {
+    path: '/privacidad',
+    title: 'Política de privacidad',
+    description: 'Consulta cómo Benzan Auto Import recopila, usa, protege y gestiona la información compartida en el portal.',
+    changefreq: 'monthly',
+    priority: '0.5',
+  },
 ]
 
 const ADMIN_ROUTE_DEFAULTS = {

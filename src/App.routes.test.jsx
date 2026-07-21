@@ -63,6 +63,10 @@ vi.mock('./pages/Contacto', () => ({
   default: () => <div>Contacto Page</div>,
 }))
 
+vi.mock('./pages/Privacidad', () => ({
+  default: () => <div>Privacidad Page</div>,
+}))
+
 vi.mock('./pages/NotFoundPage', () => ({
   default: () => <div>Not Found Page</div>,
 }))
@@ -137,6 +141,16 @@ describe('App critical routing', () => {
 
     expect(await screen.findByText('Inventario Page')).toBeInTheDocument()
     expect(screen.queryByTestId('promo-campaign-modal')).not.toBeInTheDocument()
+  })
+
+  it('resolves the privacy route without breaking the public chrome', async () => {
+    window.history.pushState({}, '', '/privacidad')
+
+    renderApp()
+
+    expect(await screen.findByText('Privacidad Page')).toBeInTheDocument()
+    expect(screen.getByTestId('navbar')).toBeInTheDocument()
+    expect(screen.getByTestId('footer')).toBeInTheDocument()
   })
 
   it('keeps the vehicle detail route focused by not mounting the floating chat widget there', async () => {

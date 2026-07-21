@@ -235,7 +235,7 @@ const navigationSections = [
     eyebrow: 'Respuesta rápida',
     title: 'Vías directas para venta, servicio y ubicación.',
     description: 'Elige el canal que más te convenga y sigue tu experiencia sin fricción.',
-    meta: `${COMPANY.phoneDisplay} · ${COMPANY.city}, RD`,
+    meta: `${COMPANY.phoneDisplay} · ${COMPANY.plusCode}`,
     items: [
       {
         label: 'Formulario de contacto',

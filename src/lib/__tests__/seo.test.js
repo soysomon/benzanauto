@@ -31,5 +31,6 @@ describe('seo helpers', () => {
   it('marks admin-like routes as noindex and resolves public route defaults', () => {
     expect(resolveRouteSeo('/admin-login')).toMatchObject({ noIndex: true })
     expect(resolveRouteSeo('/inventario')?.title).toBe('Inventario de vehículos nuevos y usados')
+    expect(resolveRouteSeo('/privacidad')?.title).toBe('Política de privacidad')
   })
 })

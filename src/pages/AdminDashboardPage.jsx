@@ -1147,6 +1147,7 @@ export default function AdminDashboardPage() {
   const [vehiclesError, setVehiclesError] = useState('')
 
   const [feedback, setFeedback] = useState('')
+  const [feedbackActions, setFeedbackActions] = useState([])
   const [actionError, setActionError] = useState('')
   const [query, setQuery] = useState('')
   const [viewFilter, setViewFilter] = useState('all')
@@ -1154,6 +1155,7 @@ export default function AdminDashboardPage() {
 
   const makesFetchedRef = useRef(false)
   const pendingUploadsRef = useRef([])
+  const wizardScrollRef = useRef(null)
   const [wizardOpen, setWizardOpen] = useState(false)
   const [wizardStepIndex, setWizardStepIndex] = useState(0)
   const [editorMode, setEditorMode] = useState('create')
@@ -1182,6 +1184,33 @@ export default function AdminDashboardPage() {
 
   const warmAdminRoute = (path) => {
     void prefetchRoute(path)
+  }
+
+  const clearFeedback = () => {
+    setFeedback('')
+    setFeedbackActions([])
+  }
+
+  const revealFeedback = () => {
+    window.requestAnimationFrame(() => {
+      if (wizardOpen && wizardScrollRef.current) {
+        wizardScrollRef.current.scrollTo({ top: 0, behavior: 'smooth' })
+        return
+      }
+
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    })
+  }
+
+  const showFeedback = (message, actions = []) => {
+    if (!message) {
+      clearFeedback()
+      return
+    }
+
+    setFeedback(message)
+    setFeedbackActions(Array.isArray(actions) ? actions : [])
+    revealFeedback()
   }
 
   useEffect(() => {
@@ -1267,7 +1296,7 @@ export default function AdminDashboardPage() {
     const routeMessage = location.state?.message
     if (!routeMessage) return
 
-    setFeedback(routeMessage)
+    showFeedback(routeMessage)
     navigate(location.pathname, { replace: true, state: null })
   }, [location.pathname, location.state, navigate])
 
@@ -1526,6 +1555,7 @@ export default function AdminDashboardPage() {
     vehicle = null,
     syncForm = false,
     successMessage = '',
+    successActions = [],
     verifyPublicVisibility = false,
   } = {}) => {
     const normalizedVehicle = vehicle ? normalizeVehicleSnapshot(vehicle) : null
@@ -1541,7 +1571,7 @@ export default function AdminDashboardPage() {
     }
 
     if (successMessage) {
-      setFeedback(successMessage)
+      showFeedback(successMessage, successActions)
     }
   }
 
@@ -1554,7 +1584,7 @@ export default function AdminDashboardPage() {
     setAutoTitleEnabled(true)
     setWizardStepIndex(0)
     setWizardOpen(true)
-    setFeedback('')
+    clearFeedback()
     setActionError('')
     setEnrichment((prev) => ({ ...prev, models: [], years: [], loadingModels: false, loadingYears: false, enriching: false }))
     setSuggestedFields(new Set())
@@ -1577,6 +1607,7 @@ export default function AdminDashboardPage() {
       setFormErrors({})
       setWizardStepIndex(0)
       setWizardOpen(true)
+      clearFeedback()
       setPendingUploads([])
       setUploadProgress(0)
       setImageActionKey('')
@@ -1620,12 +1651,17 @@ export default function AdminDashboardPage() {
     return Object.keys(nextErrors).length === 0
   }
 
-  const persistVehicle = async ({ statusOverride = null, successMessage = '', silent = false }) => {
+  const persistVehicle = async ({
+    statusOverride = null,
+    successMessage = '',
+    successActions = [],
+    silent = false,
+  }) => {
     try {
       setSaving(true)
       setActionError('')
       if (!silent) {
-        setFeedback('')
+        clearFeedback()
       }
 
       const payload = buildVehiclePayload(form, statusOverride)
@@ -1639,6 +1675,7 @@ export default function AdminDashboardPage() {
         vehicle: response.vehicle,
         syncForm: true,
         successMessage: !silent ? successMessage : '',
+        successActions: !silent ? successActions : [],
         verifyPublicVisibility: statusOverride === 'published',
       })
       return response.vehicle
@@ -1732,13 +1769,35 @@ export default function AdminDashboardPage() {
     await persistVehicle({
       statusOverride: 'published',
       successMessage: 'Vehículo publicado correctamente.',
+      successActions: [
+        {
+          label: 'Crear otro',
+          variant: 'primary',
+          onClick: () => {
+            clearFeedback()
+            openCreateWizard()
+          },
+        },
+        {
+          label: 'Ver inventario',
+          variant: 'secondary',
+          onClick: () => {
+            clearFeedback()
+            closeWizard()
+            setActiveTab('inventory')
+            window.requestAnimationFrame(() => {
+              window.scrollTo({ top: 0, behavior: 'smooth' })
+            })
+          },
+        },
+      ],
     })
   }
 
   const handleVehicleAction = async (action, successMessage, fallbackMessage) => {
     try {
       setActionError('')
-      setFeedback('')
+      clearFeedback()
       const response = await action()
       await refreshAll({ throwOnError: true })
       if (selectedVehicle?.id) {
@@ -1753,7 +1812,7 @@ export default function AdminDashboardPage() {
       if (response?.vehicle?.status === 'published') {
         await verifyPublicVehicleVisibility(response.vehicle)
       }
-      if (successMessage) setFeedback(successMessage)
+      if (successMessage) showFeedback(successMessage)
     } catch (actionFailure) {
       setActionError(formatFriendlyError(actionFailure, fallbackMessage))
     }
@@ -2154,7 +2213,9 @@ export default function AdminDashboardPage() {
 
         <FloatingToast
           message={feedback}
-          onDismiss={() => setFeedback('')}
+          actions={feedbackActions}
+          durationMs={feedbackActions.length > 0 ? 0 : 4500}
+          onDismiss={clearFeedback}
         />
 
         {/* ── Error area ── */}
@@ -2422,7 +2483,7 @@ export default function AdminDashboardPage() {
 
       {/* ── Wizard overlay ── */}
       {wizardOpen && (
-        <div className="fixed inset-0 z-50 bg-white overflow-y-auto">
+        <div ref={wizardScrollRef} className="fixed inset-0 z-50 bg-white overflow-y-auto">
 
           {/* Wizard nav */}
           <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-sm border-b border-[#F0F0F0]">
@@ -3453,7 +3514,7 @@ export default function AdminDashboardPage() {
                               type="button"
                               onClick={() => {
                                 setActionError('')
-                                setFeedback('')
+                                clearFeedback()
                                 void persistVehicle({
                                   statusOverride: 'published',
                                   successMessage: 'Cambios publicados correctamente.',
@@ -3481,7 +3542,7 @@ export default function AdminDashboardPage() {
                               type="button"
                               onClick={() => {
                                 setActionError('')
-                                setFeedback('')
+                                clearFeedback()
                                 void persistVehicle({
                                   statusOverride: 'sold',
                                   successMessage: 'Cambios guardados en el vehículo vendido.',

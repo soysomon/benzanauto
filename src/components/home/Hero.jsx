@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import CarouselArrowButton from '../ui/CarouselArrowButton'
 import { prefetchRoute } from '../../lib/routeModules'
 
 const YOUTUBE_END_BUFFER_MS = 10_000
@@ -315,27 +316,23 @@ export function MediaBackground({ current, onGoTo }) {
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-b-black/52 via-b-black/18 to-b-black/62" />
       <div className="pointer-events-none absolute inset-0 bg-b-black/16" />
 
-      <button
-        type="button"
+      <CarouselArrowButton
+        direction="previous"
+        label="Anterior"
+        variant="overlay"
+        size="sm"
         onClick={() => onGoTo(getWrappedSlideIndex(current - 1))}
-        className="absolute left-5 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center border border-white/20 bg-black/30 text-white/60 backdrop-blur-sm transition-all duration-200 hover:border-white/40 hover:bg-black/60 hover:text-white"
-        aria-label="Anterior"
-      >
-        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-        </svg>
-      </button>
+        className="absolute left-5 top-1/2 z-20 -translate-y-1/2"
+      />
 
-      <button
-        type="button"
+      <CarouselArrowButton
+        direction="next"
+        label="Siguiente"
+        variant="overlay"
+        size="sm"
         onClick={() => onGoTo(getWrappedSlideIndex(current + 1))}
-        className="absolute right-5 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center border border-white/20 bg-black/30 text-white/60 backdrop-blur-sm transition-all duration-200 hover:border-white/40 hover:bg-black/60 hover:text-white"
-        aria-label="Siguiente"
-      >
-        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-        </svg>
-      </button>
+        className="absolute right-5 top-1/2 z-20 -translate-y-1/2"
+      />
 
       <HeroProgress progressKey={`${current}-${Math.round(advanceDelayMs)}`} durationMs={advanceDelayMs} />
     </div>

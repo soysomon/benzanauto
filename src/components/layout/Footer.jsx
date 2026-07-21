@@ -9,6 +9,7 @@ const footerLinks = {
     { label: 'Bar & Grill', path: '/bar-grill' },
     { label: 'Sobre Nosotros', path: '/nosotros' },
     { label: 'Contacto', path: '/contacto' },
+    { label: 'Privacidad', path: '/privacidad' },
   ],
   Servicios: [
     { label: 'Venta de Vehículos', path: '/inventario' },

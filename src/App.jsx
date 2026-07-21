@@ -22,6 +22,7 @@ import {
   loadInventarioPage,
   loadNotFoundPage,
   loadNosotrosPage,
+  loadPrivacidadPage,
   loadTallerPage,
   loadVehiculoDetallePage,
 } from './lib/routeModules'
@@ -36,6 +37,7 @@ const BarGrill = lazy(loadBarGrillPage)
 const BombaGasolina = lazy(loadBombaGasolinaPage)
 const Nosotros = lazy(loadNosotrosPage)
 const Contacto = lazy(loadContactoPage)
+const Privacidad = lazy(loadPrivacidadPage)
 const NotFoundPage = lazy(loadNotFoundPage)
 const AdminLoginPage = lazy(loadAdminLoginPage)
 const AdminDashboardPage = lazy(loadAdminDashboardPage)
@@ -67,6 +69,8 @@ function AppRoutes() {
         <Route path="/bomba-gasolina" element={<BombaGasolina />} />
         <Route path="/nosotros" element={<Nosotros />} />
         <Route path="/contacto" element={<Contacto />} />
+        <Route path="/privacidad" element={<Privacidad />} />
+        <Route path="/politica-de-privacidad" element={<Navigate to="/privacidad" replace />} />
         <Route path="/login" element={<Navigate to="/admin-login" replace />} />
         <Route path="/admin-login" element={<AdminLoginPage />} />
         <Route path="/admin/forgot-password" element={<AdminForgotPasswordPage />} />

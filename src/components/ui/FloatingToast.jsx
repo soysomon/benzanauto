@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { Link } from 'react-router-dom'
 
 const TONE_STYLES = {
   success: {
@@ -18,8 +19,10 @@ export default function FloatingToast({
   tone = 'success',
   onDismiss,
   durationMs = 4500,
+  actions = [],
 }) {
   const styles = TONE_STYLES[tone] ?? TONE_STYLES.success
+  const hasActions = Array.isArray(actions) && actions.length > 0
 
   useEffect(() => {
     if (!message || !onDismiss || durationMs <= 0) return undefined
@@ -35,10 +38,17 @@ export default function FloatingToast({
 
   if (!message) return null
 
+  const actionButtonClasses = (variant = 'secondary') => [
+    'inline-flex items-center justify-center rounded-full px-4 py-2 font-body text-xs font-semibold transition-colors duration-200',
+    variant === 'primary'
+      ? 'bg-[#0A0A0A] text-white hover:bg-[#222]'
+      : 'border border-black/10 text-[#444] hover:bg-[#F6F6F6] hover:text-[#0A0A0A]',
+  ].join(' ')
+
   return (
-    <div className="pointer-events-none fixed inset-x-4 top-24 z-[90] flex justify-end sm:inset-x-6">
+    <div className="pointer-events-none fixed inset-x-4 top-24 z-[140] flex justify-end sm:inset-x-6">
       <div
-        className={`pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-[24px] border px-4 py-4 ${styles.wrapper}`}
+        className={`pointer-events-auto flex w-full max-w-lg items-start gap-3 rounded-[24px] border px-4 py-4 ${styles.wrapper}`}
         role={tone === 'error' ? 'alert' : 'status'}
         aria-live={tone === 'error' ? 'assertive' : 'polite'}
       >
@@ -59,6 +69,53 @@ export default function FloatingToast({
           <p className="mt-1 font-body text-sm leading-relaxed text-[#222]">
             {message}
           </p>
+
+          {hasActions ? (
+            <div className="mt-4 flex flex-wrap gap-2">
+              {actions.map((action) => {
+                if (!action?.label) return null
+
+                if (action.to) {
+                  return (
+                    <Link
+                      key={`${action.label}:${action.to}`}
+                      to={action.to}
+                      onClick={action.onClick}
+                      className={actionButtonClasses(action.variant)}
+                    >
+                      {action.label}
+                    </Link>
+                  )
+                }
+
+                if (action.href) {
+                  return (
+                    <a
+                      key={`${action.label}:${action.href}`}
+                      href={action.href}
+                      onClick={action.onClick}
+                      target={action.target}
+                      rel={action.rel}
+                      className={actionButtonClasses(action.variant)}
+                    >
+                      {action.label}
+                    </a>
+                  )
+                }
+
+                return (
+                  <button
+                    type="button"
+                    key={action.label}
+                    onClick={action.onClick}
+                    className={actionButtonClasses(action.variant)}
+                  >
+                    {action.label}
+                  </button>
+                )
+              })}
+            </div>
+          ) : null}
         </div>
 
         {onDismiss ? (

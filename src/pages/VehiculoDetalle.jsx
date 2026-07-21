@@ -3,10 +3,11 @@ import { useParams, Link, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import VehicleCard from '../components/ui/VehicleCard'
 import Badge from '../components/ui/Badge'
+import CarouselArrowButton from '../components/ui/CarouselArrowButton'
 import StatePanel from '../components/ui/StatePanel'
 import SeoMeta from '../components/seo/SeoMeta'
-import { COMPANY, buildPhoneUrl, buildWhatsAppUrl } from '../../shared/company.js'
-import { getVehicleDetail, listPublicVehicles, trackVehicleContact } from '../lib/publicApi'
+import { COMPANY, buildMapsUrl, buildPhoneUrl, buildWhatsAppUrl } from '../../shared/company.js'
+import { getRelatedVehicles, getVehicleDetail, trackVehicleContact } from '../lib/publicApi'
 import { buildBreadcrumbStructuredData, buildVehicleStructuredData } from '../lib/seoStructuredData'
 
 function trapFocusInElement(container, event) {
@@ -120,18 +121,22 @@ export default function VehiculoDetalle() {
         setActiveImage(0)
         setLightbox(false)
         setLightboxIdx(0)
+        setRelated([])
 
-        const relatedResponse = await listPublicVehicles({
-          brand: [detail.brand],
-          limit: 4,
-        })
+        try {
+          const relatedVehicles = await getRelatedVehicles(detail.slug ?? slug, { limit: 4 })
 
-        if (!ignore) {
-          setRelated(
-            relatedResponse.data
-              .filter((item) => item.slug !== detail.slug)
-              .slice(0, 3),
-          )
+          if (!ignore) {
+            setRelated(
+              relatedVehicles
+                .filter((item) => item.slug !== detail.slug)
+                .slice(0, 4),
+            )
+          }
+        } catch {
+          if (!ignore) {
+            setRelated([])
+          }
         }
       } catch (loadError) {
         if (!ignore) {
@@ -178,7 +183,7 @@ export default function VehiculoDetalle() {
     const detailDescription = [
       `${vehicle.condition} disponible en Benzan Auto Import.`,
       `Precio ${formatPrice(vehicle.price, vehicle.currency)}.`,
-      vehicle.location ? `Ubicación: ${vehicle.location}.` : null,
+      `Ubicación: ${COMPANY.dealerLocationName}, ${COMPANY.plusCode}.`,
       vehicle.description || null,
     ]
       .filter(Boolean)
@@ -284,9 +289,7 @@ export default function VehiculoDetalle() {
   const galleryCount = gallery.length
   const activeGalleryImage = gallery[activeImage] ?? gallery[0] ?? ''
   const titleBadges = [vehicle?.condition, vehicle?.badge].filter(Boolean)
-  const showroomMessage = vehicle?.location
-    ? `Unidad disponible ahora en ${vehicle.location}. Coordinamos visita, reserva o cotización inmediata.`
-    : 'Inventario validado y listo para gestión comercial, financiamiento y acompañamiento del equipo Benzan.'
+  const showroomMessage = `Unidad disponible ahora en ${COMPANY.dealerLocationName}. Referencia rápida: ${COMPANY.plusCode}. Coordinamos visita, reserva o cotización inmediata.`
   const commercialDescription = vehicle?.description
     || 'Ficha comercial preparada para acompañarte con cotización, reserva y coordinación inmediata con el equipo.'
 
@@ -484,26 +487,22 @@ export default function VehiculoDetalle() {
 
                     {galleryCount > 1 ? (
                       <>
-                        <button
-                          type="button"
+                        <CarouselArrowButton
+                          direction="previous"
+                          label="Ver imagen anterior"
+                          variant="light"
+                          size="md"
                           onClick={goToPreviousImage}
-                          className="absolute left-5 top-1/2 z-20 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-white/70 bg-white/92 text-neutral-800 transition-colors duration-200 hover:bg-white"
-                          aria-label="Ver imagen anterior"
-                        >
-                          <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 19l-7-7 7-7" />
-                          </svg>
-                        </button>
-                        <button
-                          type="button"
+                          className="absolute left-5 top-1/2 z-20 -translate-y-1/2"
+                        />
+                        <CarouselArrowButton
+                          direction="next"
+                          label="Ver imagen siguiente"
+                          variant="light"
+                          size="md"
                           onClick={goToNextImage}
-                          className="absolute right-5 top-1/2 z-20 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-white/70 bg-white/92 text-neutral-800 transition-colors duration-200 hover:bg-white"
-                          aria-label="Ver imagen siguiente"
-                        >
-                          <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 5l7 7-7 7" />
-                          </svg>
-                        </button>
+                          className="absolute right-5 top-1/2 z-20 -translate-y-1/2"
+                        />
                       </>
                     ) : null}
 
@@ -639,16 +638,36 @@ export default function VehiculoDetalle() {
                   </a>
                 </div>
 
-                <div className="flex items-start gap-3 border-b border-neutral-200 pb-8">
-                  <span className="mt-1 text-neutral-400">
-                    <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.7} d="M12 21s-6-4.35-6-10a6 6 0 1112 0c0 5.65-6 10-6 10z" />
-                      <circle cx="12" cy="11" r="2.2" strokeWidth="1.7" />
-                    </svg>
-                  </span>
-                  <p className="font-body text-sm leading-relaxed text-neutral-500">
-                    {showroomMessage}
-                  </p>
+                <div className="border-b border-neutral-200 pb-8">
+                  <div className="flex items-start gap-3">
+                    <span className="mt-1 text-neutral-400">
+                      <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.7} d="M12 21s-6-4.35-6-10a6 6 0 1112 0c0 5.65-6 10-6 10z" />
+                        <circle cx="12" cy="11" r="2.2" strokeWidth="1.7" />
+                      </svg>
+                    </span>
+                    <div className="min-w-0">
+                      <p className="font-body text-sm leading-relaxed text-neutral-500">
+                        {showroomMessage}
+                      </p>
+                      <div className="mt-4 flex flex-wrap items-center gap-3">
+                        <a
+                          href={buildMapsUrl()}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 rounded-full border border-neutral-200 px-4 py-2 font-body text-xs font-semibold uppercase tracking-[0.18em] text-neutral-700 transition-colors duration-200 hover:border-neutral-900 hover:text-neutral-900"
+                        >
+                          Abrir mapa
+                          <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M7 17L17 7M17 7H9m8 0v8" />
+                          </svg>
+                        </a>
+                        <span className="font-body text-xs uppercase tracking-[0.18em] text-neutral-400">
+                          {COMPANY.plusCode}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="grid gap-8 border-b border-neutral-200 pb-8 sm:grid-cols-2">
@@ -749,7 +768,7 @@ export default function VehiculoDetalle() {
               <span className="block w-8 h-px bg-b-red" />
               <h2 className="font-heading text-xl font-700 text-neutral-900 uppercase tracking-widest">También te puede interesar</h2>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
               {related.map((relatedVehicle, index) => (
                 <VehicleCard key={relatedVehicle.slug ?? relatedVehicle.id} vehicle={relatedVehicle} index={index} />
               ))}
@@ -821,29 +840,24 @@ export default function VehiculoDetalle() {
             </button>
 
             {gallery.length > 1 && (
-              <button
-                type="button"
-                onClick={lbPrev}
-                className="absolute left-4 top-1/2 -translate-y-1/2 z-20 w-11 h-11 flex items-center justify-center bg-white/10 hover:bg-white/20 text-white transition-colors"
-                aria-label="Anterior"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                </svg>
-              </button>
-            )}
-
-            {gallery.length > 1 && (
-              <button
-                type="button"
-                onClick={lbNext}
-                className="absolute right-4 top-1/2 -translate-y-1/2 z-20 w-11 h-11 flex items-center justify-center bg-white/10 hover:bg-white/20 text-white transition-colors"
-                aria-label="Siguiente"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                </svg>
-              </button>
+              <>
+                <CarouselArrowButton
+                  direction="previous"
+                  label="Ver imagen anterior"
+                  variant="dark"
+                  size="md"
+                  onClick={lbPrev}
+                  className="absolute left-4 top-1/2 z-20 -translate-y-1/2"
+                />
+                <CarouselArrowButton
+                  direction="next"
+                  label="Ver imagen siguiente"
+                  variant="dark"
+                  size="md"
+                  onClick={lbNext}
+                  className="absolute right-4 top-1/2 z-20 -translate-y-1/2"
+                />
+              </>
             )}
 
             <div className="absolute top-5 left-1/2 -translate-x-1/2 z-20">

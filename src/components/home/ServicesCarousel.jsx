@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import CarouselArrowButton from '../ui/CarouselArrowButton'
 import { prefetchRoute } from '../../lib/routeModules'
 
 const SLIDES = [
@@ -506,28 +507,24 @@ export default function ServicesCarousel() {
         </div>
 
         <div className="pointer-events-none absolute inset-y-0 left-0 right-0 hidden items-center justify-between px-[clamp(1rem,3vw,2rem)] md:flex">
-          <button
-            type="button"
+          <CarouselArrowButton
+            direction="previous"
+            label="Desplazar servicios hacia la izquierda"
+            variant="light"
+            size="md"
             onClick={() => scrollByViewport(-1)}
             disabled={!canScrollPrev}
-            aria-label="Desplazar servicios hacia la izquierda"
-            className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-[18px] border border-neutral-200/90 bg-white/92 text-neutral-700 shadow-[0_12px_28px_rgba(15,23,42,0.08)] backdrop-blur transition-all duration-200 hover:border-neutral-300 hover:text-neutral-900 disabled:pointer-events-none disabled:opacity-30"
-          >
-            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
-          </button>
-          <button
-            type="button"
+            className="pointer-events-auto"
+          />
+          <CarouselArrowButton
+            direction="next"
+            label="Desplazar servicios hacia la derecha"
+            variant="light"
+            size="md"
             onClick={() => scrollByViewport(1)}
             disabled={!canScrollNext}
-            aria-label="Desplazar servicios hacia la derecha"
-            className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-[18px] border border-neutral-200/90 bg-white/92 text-neutral-700 shadow-[0_12px_28px_rgba(15,23,42,0.08)] backdrop-blur transition-all duration-200 hover:border-neutral-300 hover:text-neutral-900 disabled:pointer-events-none disabled:opacity-30"
-          >
-            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-            </svg>
-          </button>
+            className="pointer-events-auto"
+          />
         </div>
 
         <div className="mt-4 flex items-center justify-between px-[clamp(1.5rem,4vw,4.5rem)] md:hidden">
@@ -535,28 +532,22 @@ export default function ServicesCarousel() {
             Desliza para explorar
           </p>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
+            <CarouselArrowButton
+              direction="previous"
+              label="Desplazar servicios hacia la izquierda"
+              variant="light"
+              size="sm"
               onClick={() => scrollByViewport(-1)}
               disabled={!canScrollPrev}
-              aria-label="Desplazar servicios hacia la izquierda"
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-neutral-200 bg-white text-neutral-700 transition-all duration-200 disabled:opacity-35"
-            >
-              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-              </svg>
-            </button>
-            <button
-              type="button"
+            />
+            <CarouselArrowButton
+              direction="next"
+              label="Desplazar servicios hacia la derecha"
+              variant="light"
+              size="sm"
               onClick={() => scrollByViewport(1)}
               disabled={!canScrollNext}
-              aria-label="Desplazar servicios hacia la derecha"
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-neutral-200 bg-white text-neutral-700 transition-all duration-200 disabled:opacity-35"
-            >
-              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-              </svg>
-            </button>
+            />
           </div>
         </div>
       </div>

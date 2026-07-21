@@ -7,6 +7,7 @@ export const loadBarGrillPage = () => import('../pages/BarGrill')
 export const loadBombaGasolinaPage = () => import('../pages/BombaGasolina')
 export const loadNosotrosPage = () => import('../pages/Nosotros')
 export const loadContactoPage = () => import('../pages/Contacto')
+export const loadPrivacidadPage = () => import('../pages/Privacidad')
 export const loadNotFoundPage = () => import('../pages/NotFoundPage')
 export const loadAdminLoginPage = () => import('../pages/AdminLoginPage')
 export const loadAdminDashboardPage = () => import('../pages/AdminDashboardPage')
@@ -26,6 +27,7 @@ const routeModuleLoaders = new Map([
   ['/bomba-gasolina', loadBombaGasolinaPage],
   ['/nosotros', loadNosotrosPage],
   ['/contacto', loadContactoPage],
+  ['/privacidad', loadPrivacidadPage],
   ['/404', loadNotFoundPage],
   ['/admin-login', loadAdminLoginPage],
   ['/admin/forgot-password', loadAdminForgotPasswordPage],
@@ -51,6 +53,7 @@ function normalizeRoutePath(pathname = '/') {
   if (pathname.startsWith('/admin/audit')) return '/admin/audit'
   if (pathname.startsWith('/admin/security')) return '/admin/security'
   if (pathname.startsWith('/admin-login')) return '/admin-login'
+  if (pathname.startsWith('/politica-de-privacidad')) return '/privacidad'
   if (pathname.startsWith('/admin')) return '/admin'
   return pathname
 }

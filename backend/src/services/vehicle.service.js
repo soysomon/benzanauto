@@ -76,6 +76,57 @@ export async function getPublicVehicleBySlug(slug, { ipAddress } = {}) {
   return serializePublicVehicle(vehicle.toObject(), { summaryOnly: false })
 }
 
+export async function getRelatedVehicles(identifier, { limit = 4 } = {}) {
+  const safeLimit = clampLimit(limit, { fallback: 4, min: 1, max: 8 })
+  const sourceVehicle = await Vehicle.findOne(buildPublicVehicleLookup(identifier), PUBLIC_VEHICLE_SUMMARY_PROJECTION).lean()
+
+  if (!sourceVehicle) throw notFound('Vehiculo no encontrado.')
+
+  const [strictCandidates, broadCandidates, fallbackCandidates] = await Promise.all([
+    Vehicle.find(
+      buildRelatedVehicleFilter(sourceVehicle, { strict: true }),
+      PUBLIC_VEHICLE_SUMMARY_PROJECTION,
+    )
+      .sort({ featured: -1, publishedAt: -1, year: -1 })
+      .limit(18)
+      .lean(),
+    Vehicle.find(
+      buildRelatedVehicleFilter(sourceVehicle, { strict: false }),
+      PUBLIC_VEHICLE_SUMMARY_PROJECTION,
+    )
+      .sort({ featured: -1, publishedAt: -1, year: -1 })
+      .limit(30)
+      .lean(),
+    Vehicle.find(
+      { status: 'published', _id: { $ne: sourceVehicle._id } },
+      PUBLIC_VEHICLE_SUMMARY_PROJECTION,
+    )
+      .sort({ featured: -1, publishedAt: -1, year: -1 })
+      .limit(40)
+      .lean(),
+  ])
+
+  const candidates = dedupeVehicles([
+    ...strictCandidates,
+    ...broadCandidates,
+    ...fallbackCandidates,
+  ])
+
+  return candidates
+    .map((candidate) => ({
+      vehicle: candidate,
+      score: scoreRelatedVehicle(sourceVehicle, candidate),
+    }))
+    .sort((left, right) => (
+      right.score - left.score
+      || Number(right.vehicle.featured) - Number(left.vehicle.featured)
+      || getPublishedTimestamp(right.vehicle) - getPublishedTimestamp(left.vehicle)
+      || (right.vehicle.year ?? 0) - (left.vehicle.year ?? 0)
+    ))
+    .slice(0, safeLimit)
+    .map(({ vehicle }) => serializePublicVehicle(vehicle, { summaryOnly: true }))
+}
+
 export async function incrementPublicVehicleContact(identifier) {
   const vehicle = await Vehicle.findOneAndUpdate(
     buildPublicVehicleLookup(identifier),
@@ -365,6 +416,141 @@ function normalizeSort(sort, legacyOrder = null) {
     default:
       return 'recent'
   }
+}
+
+function buildRelatedVehicleFilter(sourceVehicle, { strict = false } = {}) {
+  const filter = {
+    status: 'published',
+    _id: { $ne: sourceVehicle._id },
+  }
+
+  const matchingSignals = [
+    sourceVehicle.brand ? { brand: sourceVehicle.brand } : null,
+    sourceVehicle.bodyType ? { bodyType: sourceVehicle.bodyType } : null,
+    sourceVehicle.fuelType ? { fuelType: sourceVehicle.fuelType } : null,
+    strict && sourceVehicle.drivetrain ? { drivetrain: sourceVehicle.drivetrain } : null,
+    buildRelatedModelFilter(sourceVehicle.model),
+  ].filter(Boolean)
+
+  if (matchingSignals.length > 0) {
+    filter.$or = matchingSignals
+  }
+
+  if (Number.isFinite(sourceVehicle.price)) {
+    const priceDelta = strict
+      ? Math.max(sourceVehicle.price * 0.2, 12_000)
+      : Math.max(sourceVehicle.price * 0.45, 22_000)
+
+    filter.price = {
+      $gte: Math.max(0, sourceVehicle.price - priceDelta),
+      $lte: sourceVehicle.price + priceDelta,
+    }
+  }
+
+  if (Number.isFinite(sourceVehicle.year)) {
+    const yearDelta = strict ? 2 : 5
+    filter.year = {
+      $gte: sourceVehicle.year - yearDelta,
+      $lte: sourceVehicle.year + yearDelta,
+    }
+  }
+
+  return filter
+}
+
+function buildRelatedModelFilter(model) {
+  const tokens = getComparableTokens(model)
+  if (tokens.length === 0) return null
+  return {
+    model: new RegExp(tokens.map(escapeRegExp).join('|'), 'i'),
+  }
+}
+
+function dedupeVehicles(vehicles = []) {
+  const seen = new Set()
+  return vehicles.filter((vehicle) => {
+    const identifier = String(vehicle?._id ?? '')
+    if (!identifier || seen.has(identifier)) return false
+    seen.add(identifier)
+    return true
+  })
+}
+
+function scoreRelatedVehicle(sourceVehicle, candidate) {
+  let score = 0
+
+  if (sourceVehicle.brand && candidate.brand === sourceVehicle.brand) score += 40
+  score += scoreModelSimilarity(sourceVehicle.model, candidate.model)
+  if (sourceVehicle.bodyType && candidate.bodyType === sourceVehicle.bodyType) score += 18
+  if (sourceVehicle.fuelType && candidate.fuelType === sourceVehicle.fuelType) score += 14
+  if (sourceVehicle.drivetrain && candidate.drivetrain === sourceVehicle.drivetrain) score += 10
+  if (sourceVehicle.condition && candidate.condition === sourceVehicle.condition) score += 5
+  score += scoreYearSimilarity(sourceVehicle.year, candidate.year)
+  score += scorePriceSimilarity(sourceVehicle.price, candidate.price)
+  if (candidate.featured) score += 4
+
+  return score
+}
+
+function scoreModelSimilarity(sourceModel, candidateModel) {
+  const source = normalizeComparableText(sourceModel)
+  const candidate = normalizeComparableText(candidateModel)
+  if (!source || !candidate) return 0
+  if (source === candidate) return 28
+  if (source.includes(candidate) || candidate.includes(source)) return 18
+
+  const sourceTokens = getComparableTokens(sourceModel)
+  const candidateTokens = new Set(getComparableTokens(candidateModel))
+  const sharedTokens = sourceTokens.filter((token) => candidateTokens.has(token))
+
+  if (sharedTokens.length >= 2) return 15
+  if (sharedTokens.length === 1) return 8
+  return 0
+}
+
+function scoreYearSimilarity(sourceYear, candidateYear) {
+  if (!Number.isFinite(sourceYear) || !Number.isFinite(candidateYear)) return 0
+  const difference = Math.abs(sourceYear - candidateYear)
+  if (difference === 0) return 12
+  if (difference <= 1) return 9
+  if (difference <= 2) return 7
+  if (difference <= 4) return 4
+  return 0
+}
+
+function scorePriceSimilarity(sourcePrice, candidatePrice) {
+  if (!Number.isFinite(sourcePrice) || !Number.isFinite(candidatePrice) || sourcePrice <= 0) return 0
+  const deltaRatio = Math.abs(sourcePrice - candidatePrice) / sourcePrice
+  if (deltaRatio <= 0.1) return 18
+  if (deltaRatio <= 0.2) return 14
+  if (deltaRatio <= 0.35) return 9
+  if (deltaRatio <= 0.5) return 5
+  return 0
+}
+
+function normalizeComparableText(value) {
+  return String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+}
+
+function getComparableTokens(value) {
+  return normalizeComparableText(value)
+    .split(/[^a-z0-9]+/i)
+    .filter(Boolean)
+}
+
+function getPublishedTimestamp(vehicle) {
+  const timestamp = vehicle?.publishedAt ? new Date(vehicle.publishedAt).getTime() : 0
+  return Number.isFinite(timestamp) ? timestamp : 0
+}
+
+function clampLimit(value, { fallback = 4, min = 1, max = 8 } = {}) {
+  const numericValue = Number.parseInt(value, 10)
+  if (!Number.isFinite(numericValue)) return fallback
+  return Math.min(Math.max(numericValue, min), max)
 }
 
 function buildPublicVehicleLookup(identifier) {
