@@ -230,18 +230,35 @@ function mostCommon(trims, extract, normalize) {
 
 // ── Public API ────────────────────────────────────────────────────────────
 
+// GetAllMakes returns every registered manufacturer NHTSA tracks (industrial
+// equipment, trailers, custom/artisan assemblers, etc.) — thousands of
+// irrelevant entries for a car-dealership form. Restricting to these vehicle
+// types keeps only real passenger cars, trucks, and SUVs/vans.
+const MAKES_VEHICLE_TYPES = ['car', 'truck', 'multipurpose passenger vehicle (mpv)']
+
 export async function getMakes() {
   const cached = await getCached('makes')
   if (cached) return cached
 
   try {
-    const url = `${NHTSA_BASE}/GetAllMakes?format=json`
-    const res = await fetchWithTimeout(url)
-    if (!res.ok) throw new Error(`NHTSA HTTP ${res.status}`)
-    const data = await res.json()
-    const makes = (data.Results ?? [])
-      .map((m) => ({ id: m.Make_ID, name: titleCase(m.Make_Name) }))
-      .sort((a, b) => a.name.localeCompare(b.name))
+    const responses = await Promise.all(
+      MAKES_VEHICLE_TYPES.map(async (vehicleType) => {
+        const url = `${NHTSA_BASE}/GetMakesForVehicleType/${encodeURIComponent(vehicleType)}?format=json`
+        const res = await fetchWithTimeout(url)
+        if (!res.ok) throw new Error(`NHTSA HTTP ${res.status}`)
+        const data = await res.json()
+        return data.Results ?? []
+      }),
+    )
+
+    const byName = new Map()
+    for (const entry of responses.flat()) {
+      const name = titleCase(entry.MakeName ?? '')
+      if (!name || byName.has(name)) continue
+      byName.set(name, { id: entry.MakeId, name })
+    }
+
+    const makes = [...byName.values()].sort((a, b) => a.name.localeCompare(b.name))
 
     if (makes.length > 0) {
       const result = { makes }
