@@ -641,26 +641,46 @@ export default function Taller() {
       </section>
 
       {/* CTA */}
-      <section className="bg-neutral-50 border-t border-neutral-200 py-20">
-        <div className="container-pad text-center">
-          <p className="font-body text-neutral-400 text-sm uppercase tracking-widest mb-4">¿Prefieres llamarnos?</p>
-          <h3 className="font-heading font-700 text-3xl text-neutral-900 tracking-tight mb-6">
-            Estamos disponibles de lunes a sábado.
-          </h3>
-          <div className="flex flex-wrap gap-4 justify-center">
-            <a
-              href={buildWhatsAppUrl('Hola, quiero información sobre el taller Benzan')}
-              target="_blank" rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 bg-b-red hover:bg-b-red-hover text-white font-body font-semibold text-sm uppercase tracking-widest px-8 py-4 transition-colors duration-200"
-            >
-              WhatsApp
-            </a>
-            <a
-              href={buildPhoneUrl()}
-              className="inline-flex items-center gap-2 border border-neutral-300 hover:border-neutral-900 text-neutral-900 font-body text-sm uppercase tracking-widest px-8 py-4 transition-all duration-200 hover:bg-neutral-100"
-            >
-              Llamar al {COMPANY.phoneDisplay}
-            </a>
+      <section className="bg-neutral-950">
+        <div className="grid grid-cols-1 lg:grid-cols-2">
+          {/* Imagen del auto — lado izquierdo, sin overlay */}
+          <div className="relative h-64 sm:h-80 lg:h-auto">
+            <img
+              src="/images/ready-car.webp"
+              alt="Vehículo Benzan listo para entrega"
+              className="absolute inset-0 w-full h-full object-cover"
+            />
+          </div>
+
+          {/* Texto + CTAs — lado derecho, fondo negro sólido */}
+          <div className="flex flex-col justify-center px-6 sm:px-12 lg:px-16 py-16 lg:py-24 text-center lg:text-left">
+            <h3 className="font-heading font-800 text-3xl sm:text-4xl text-white tracking-tight mb-4">
+              ¿Listo para agendar tu servicio?
+            </h3>
+            <p className="font-body text-neutral-400 text-base mb-8">
+              Estamos disponibles de lunes a sábado.
+            </p>
+            <div className="flex flex-wrap gap-4 justify-center lg:justify-start">
+              <a
+                href={buildWhatsAppUrl('Hola, quiero información sobre el taller Benzan')}
+                target="_blank" rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 bg-b-red hover:bg-b-red-hover text-white font-body font-semibold text-sm uppercase tracking-widest px-8 py-4 transition-colors duration-200"
+              >
+                <svg className="w-4 h-4 flex-shrink-0" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347" />
+                </svg>
+                Escríbenos por WhatsApp
+              </a>
+              <a
+                href={buildPhoneUrl()}
+                className="inline-flex items-center gap-2 border border-white/40 hover:border-white text-white font-body text-sm uppercase tracking-widest px-8 py-4 transition-all duration-200 hover:bg-white/10"
+              >
+                <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.6} d="M4.5 5.5A2.5 2.5 0 017 3h2.1a1 1 0 01.96.73l1.1 4.05a1 1 0 01-.44 1.12L8.94 10a13.35 13.35 0 005.06 5.06l1.1-1.79a1 1 0 011.13-.44l4.04 1.1a1 1 0 01.73.96V17a2.5 2.5 0 01-2.5 2.5H17C10.1 19.5 4.5 13.9 4.5 7V5.5z" />
+                </svg>
+                Llamar al {COMPANY.phoneDisplay}
+              </a>
+            </div>
           </div>
         </div>
       </section>
