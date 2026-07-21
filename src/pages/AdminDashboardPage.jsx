@@ -76,24 +76,30 @@ const VIEW_FILTERS = [
   { id: 'featured', label: 'Destacados' },
 ]
 
-// Static list used for toFormState normalization — must cover all brands likely in DB
+// Static list used for toFormState normalization (legacy free-text brand
+// values in the DB) and as the SmartSelect fallback if fetchVehicleMakes()
+// fails. Must stay in sync with backend/src/data/vehicleMakes.js — the
+// curated whitelist the public "Agenda tu cita" combobox and this wizard's
+// live fetch both resolve to (there is no cross-package import between the
+// frontend and backend, so this is a deliberate mirror, not duplication by
+// accident).
 const BRAND_OPTIONS = [
-  'Acura', 'Alfa Romeo', 'Audi',
-  'BMW', 'Buick',
-  'Cadillac', 'Chevrolet', 'Chrysler', 'Citroën',
-  'Daihatsu', 'Dodge',
-  'Ferrari', 'Fiat', 'Ford',
-  'Genesis', 'GMC',
-  'Honda', 'Hyundai',
+  'Acura', 'Alfa Romeo', 'Aston Martin', 'Audi',
+  'Bentley', 'BMW', 'Buick', 'BYD',
+  'Cadillac', 'Changan', 'Chery', 'Chevrolet', 'Chrysler', 'Citroën',
+  'Dodge', 'Dongfeng',
+  'Ferrari', 'Fiat', 'Ford', 'Foton',
+  'Genesis', 'GMC', 'Great Wall',
+  'Haval', 'Hino', 'Honda', 'Hyundai',
   'Infiniti', 'Isuzu',
-  'Jaguar', 'Jeep',
+  'JAC', 'Jaguar', 'Jeep',
   'Kia',
-  'Land Rover', 'Lexus', 'Lincoln',
-  'Mazda', 'Mercedes-Benz', 'Mini', 'Mitsubishi',
+  'Lamborghini', 'Land Rover', 'Lexus', 'Lincoln',
+  'Maserati', 'Mazda', 'Mercedes-Benz', 'MG', 'Mini', 'Mitsubishi',
   'Nissan',
   'Peugeot', 'Porsche',
-  'RAM', 'Renault',
-  'Subaru', 'Suzuki',
+  'RAM', 'Renault', 'Rolls-Royce',
+  'Smart', 'SsangYong', 'Subaru', 'Suzuki',
   'Tesla', 'Toyota',
   'Volkswagen', 'Volvo',
   OTHER_OPTION,

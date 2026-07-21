@@ -4,6 +4,7 @@ import { COMPANY, buildPhoneUrl, buildWhatsAppUrl } from '../../shared/company.j
 import { procesoServicio, tallerServices } from '../data/services'
 import { fetchVehicleMakes, fetchVehicleModels, fetchVehicleYears } from '../lib/vehicleEnrichmentApi'
 import VehicleSearchSelect from '../components/ui/VehicleSearchSelect'
+import { formatPhoneInput } from '../lib/phoneFormat'
 
 const iconMap = {
   wrench: (
@@ -200,8 +201,7 @@ function Step2({ date, time, onDate, onTime }) {
 
 /* ── Step 3: Datos del vehículo ── */
 const TEXT_FIELDS = [
-  { key: 'nombre',   label: 'Tu nombre',           placeholder: 'Ej. Juan Pérez',  type: 'text', span: true },
-  { key: 'telefono', label: 'Teléfono / WhatsApp',  placeholder: '(809) 000-0000',  type: 'tel',  span: true },
+  { key: 'nombre', label: 'Tu nombre', placeholder: 'Ej. Juan Pérez', type: 'text', span: true },
 ]
 
 function Step3({ data, onChange }) {
@@ -296,6 +296,10 @@ function Step3({ data, onChange }) {
     onChange({ ...data, año })
   }
 
+  const handleTelefonoChange = (e) => {
+    onChange({ ...data, telefono: formatPhoneInput(e.target.value) })
+  }
+
   return (
     <div>
       <p className="font-body text-[11px] font-semibold uppercase tracking-[0.2em] text-neutral-400 mb-4">
@@ -314,6 +318,20 @@ function Step3({ data, onChange }) {
             />
           </div>
         ))}
+
+        <div className="col-span-2">
+          <label className="block font-body text-[10px] uppercase tracking-widest text-neutral-400 mb-1.5">Teléfono / WhatsApp</label>
+          <input
+            type="tel"
+            inputMode="numeric"
+            autoComplete="tel"
+            placeholder="(809) 000-0000"
+            maxLength={14}
+            value={data.telefono || ''}
+            onChange={handleTelefonoChange}
+            className="w-full bg-white border border-neutral-200 focus:border-b-red/60 text-neutral-900 font-body text-sm px-3 py-2.5 outline-none transition-colors duration-200 placeholder:text-neutral-300"
+          />
+        </div>
 
         <VehicleSearchSelect
           label="Marca del vehículo"
