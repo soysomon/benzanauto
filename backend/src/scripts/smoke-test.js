@@ -397,8 +397,48 @@ async function run() {
       })
 
     assert.equal(pickupChatResponse.status, 200)
-    assert.match(pickupChatResponse.body.reply, /no tenemos pickups disponibles/i)
+
+    // The LLM's exact wording varies run to run — assert on structured/semantic
+    // signals instead of a fixed phrase: (1) intent classification, (2) the
+    // reply engages with "pickup" at all, (3) it uses one of several accepted
+    // "not available" phrasings (accent/case-insensitive), (4) it doesn't
+    // falsely claim any of the (non-pickup) inventory vehicles are pickups.
+    assert.equal(pickupChatResponse.body.intent, 'pickup_search')
+
+    const normalizedPickupReply = pickupChatResponse.body.reply
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .toLowerCase()
+
+    assert.ok(
+      normalizedPickupReply.includes('pickup'),
+      `Expected reply to engage with the "pickup" topic. Got: ${pickupChatResponse.body.reply}`,
+    )
+
+    const noAvailabilityPhrases = [
+      'no tenemos',
+      'no contamos',
+      'no disponemos',
+      'no hay pickup',
+      'sin pickup',
+      'no en nuestro inventario',
+      'no esta disponible',
+      'no tenemos ese tipo',
+      'aunque ahora mismo no',
+      'actualmente no',
+    ]
+    assert.ok(
+      noAvailabilityPhrases.some((phrase) => normalizedPickupReply.includes(phrase)),
+      `Expected reply to semantically indicate no pickups are available. Got: ${pickupChatResponse.body.reply}`,
+    )
+
     assert.ok(pickupChatResponse.body.recommendedVehicles.length >= 1)
+    assert.ok(
+      pickupChatResponse.body.recommendedVehicles.every(
+        (vehicle) => vehicle.id === vehicleId || vehicle.id === String(sedanVehicle._id),
+      ),
+      'Pickup-search fallback recommendations should only surface real (non-pickup) inventory vehicles.',
+    )
 
     const contactResponse = await request(app).post(`/api/vehicles/${primaryVehicleSlug}/contact`)
     assert.equal(contactResponse.status, 200)
