@@ -10,7 +10,7 @@ const vehicleTemplateSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['makes', 'models', 'trims', 'vin'],
+      enum: ['makes', 'models', 'years', 'trims', 'vin'],
       required: true,
     },
     source: {

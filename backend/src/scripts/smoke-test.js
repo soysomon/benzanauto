@@ -33,6 +33,8 @@ async function run() {
     { Campaign },
     { Vehicle },
     { clearSentEmailsForTesting, getSentEmailsForTesting },
+    { COMPANY },
+    { default: VehicleTemplate },
   ] = await Promise.all([
     import('../utils/logger.js'),
     import('../config/database.js'),
@@ -41,6 +43,8 @@ async function run() {
     import('../models/Campaign.js'),
     import('../models/Vehicle.js'),
     import('../services/email.service.js'),
+    import('../config/company.js'),
+    import('../models/VehicleTemplate.js'),
   ])
   const smokeLogger = logger.child({ scope: 'script:smoke-test' })
 
@@ -177,7 +181,7 @@ async function run() {
         drivetrain: '4x4',
         color: 'Negro',
         condition: 'Nuevo',
-        location: 'San Juan de la Maguana, RD',
+        location: COMPANY.shortAddress,
         description: 'SUV premium con enfoque todoterreno, interior de cuero y tecnologia avanzada para uso familiar.',
         features: ['Camara 360', 'Asientos ventilados'],
         status: 'draft',
@@ -266,7 +270,7 @@ async function run() {
       drivetrain: 'FWD',
       color: 'Plata',
       condition: 'Nuevo',
-      location: 'San Juan de la Maguana, RD',
+      location: COMPANY.shortAddress,
       description: 'Sedan cómodo y eficiente para uso diario, con buen espacio interior y consumo equilibrado.',
       status: 'published',
       publishedAt: new Date(),
@@ -285,6 +289,12 @@ async function run() {
     assert.equal(publicListResponse.status, 200)
     assert.equal(publicListResponse.body.data.length, 2)
     assert.ok(publicListResponse.body.data.every((vehicle) => vehicle.status === 'published'))
+
+    const relatedVehiclesResponse = await request(app).get(`/api/vehicles/${storedVehicle.slug}/related`)
+    assert.equal(relatedVehiclesResponse.status, 200)
+    assert.ok(Array.isArray(relatedVehiclesResponse.body.data))
+    assert.ok(relatedVehiclesResponse.body.data.length >= 1)
+    assert.ok(relatedVehiclesResponse.body.data.every((vehicle) => vehicle.slug !== storedVehicle.slug))
 
     const createCampaignResponse = await adminAgent
       .post('/api/admin/campaigns')
@@ -399,6 +409,63 @@ async function run() {
 
     assert.equal(statsResponse.status, 200)
     assert.equal(statsResponse.body.counts.totalVehicles, 2)
+
+    // vehicle-data "years" cache: end-to-end write + read against the new
+    // VehicleTemplate `type: 'years'` enum value.
+    const yearsFirstResponse = await request(app)
+      .get('/api/vehicle-data/years')
+      .query({ make: 'Toyota', model: 'Corolla' })
+
+    assert.equal(yearsFirstResponse.status, 200)
+    assert.ok(Array.isArray(yearsFirstResponse.body.years))
+    assert.ok(yearsFirstResponse.body.years.length > 0)
+
+    const yearsCacheKey = 'years:toyota:corolla'
+    const yearsCacheDoc = await VehicleTemplate.findOne({ cacheKey: yearsCacheKey }).lean()
+    assert.ok(yearsCacheDoc, 'Expected a VehicleTemplate cache document for years:toyota:corolla')
+    assert.equal(yearsCacheDoc.type, 'years')
+    assert.ok(Array.isArray(yearsCacheDoc.data?.years))
+    assert.deepEqual(yearsCacheDoc.data.years, yearsFirstResponse.body.years)
+
+    const yearsSecondResponse = await request(app)
+      .get('/api/vehicle-data/years')
+      .query({ make: 'Toyota', model: 'Corolla' })
+
+    assert.equal(yearsSecondResponse.status, 200)
+    assert.deepEqual(yearsSecondResponse.body.years, yearsFirstResponse.body.years)
+
+    const yearsCacheDocAfter = await VehicleTemplate.findOne({ cacheKey: yearsCacheKey }).lean()
+    assert.equal(
+      yearsCacheDocAfter.updatedAt.getTime(),
+      yearsCacheDoc.updatedAt.getTime(),
+      'Second request should be served from cache, not re-write the document.',
+    )
+
+    // Enum widening to include 'years' must not break create/update of existing
+    // cache document types (makes/models/trims/vin).
+    for (const [type, source] of [
+      ['makes', 'nhtsa'],
+      ['models', 'nhtsa'],
+      ['trims', 'carquery'],
+      ['vin', 'nhtsa'],
+    ]) {
+      const key = `smoke-enum-check:${type}`
+      const created = await VehicleTemplate.findOneAndUpdate(
+        { cacheKey: key },
+        { cacheKey: key, type, source, data: { ok: true }, expiresAt: new Date(Date.now() + 86_400_000) },
+        { upsert: true, new: true, runValidators: true },
+      )
+      assert.equal(created.type, type)
+
+      // Mirror production setCache(): re-sends type/source on every write, including updates.
+      const updated = await VehicleTemplate.findOneAndUpdate(
+        { cacheKey: key },
+        { cacheKey: key, type, source, data: { ok: true, touched: true }, expiresAt: new Date(Date.now() + 172_800_000) },
+        { new: true, runValidators: true },
+      )
+      assert.equal(updated.type, type)
+      assert.equal(updated.data.touched, true)
+    }
 
     const deleteResponse = await adminAgent
       .delete(`/api/admin/vehicles/${vehicleId}`)

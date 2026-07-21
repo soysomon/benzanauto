@@ -6,6 +6,7 @@ const FETCH_TIMEOUT_MS = 8_000
 
 const TTL_DAYS_MAKES = 30
 const TTL_DAYS_MODELS = 30
+const TTL_DAYS_YEARS = 30
 const TTL_DAYS_TRIMS = 30
 const TTL_DAYS_VIN = 90
 
@@ -169,6 +170,41 @@ async function fetchWithTimeout(url, options = {}) {
   }
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+const YEAR_PROBE_CHUNK_SIZE = 8
+const YEAR_PROBE_CHUNK_DELAY_MS = 150
+
+async function probeYearsInChunks(make, model, candidateYears) {
+  const results = []
+  for (let i = 0; i < candidateYears.length; i += YEAR_PROBE_CHUNK_SIZE) {
+    const chunk = candidateYears.slice(i, i + YEAR_PROBE_CHUNK_SIZE)
+    const chunkResults = await Promise.all(
+      chunk.map(async (year) => {
+        try {
+          const url = `${NHTSA_BASE}/GetModelsForMakeYear/make/${encodeURIComponent(make)}/modelyear/${year}?format=json`
+          const res = await fetchWithTimeout(url)
+          if (!res.ok) return null
+          const data = await res.json()
+          const hasModel = (data.Results ?? []).some(
+            (m) => m.Model_Name?.toLowerCase() === model.toLowerCase(),
+          )
+          return hasModel ? year : null
+        } catch {
+          return null
+        }
+      }),
+    )
+    results.push(...chunkResults)
+    if (i + YEAR_PROBE_CHUNK_SIZE < candidateYears.length) {
+      await sleep(YEAR_PROBE_CHUNK_DELAY_MS)
+    }
+  }
+  return results
+}
+
 async function fetchCarQuery(params) {
   const search = new URLSearchParams({ ...params, callback: 'q' }).toString()
   const url = `${CARQUERY_BASE}?${search}`
@@ -192,21 +228,6 @@ function mostCommon(trims, extract, normalize) {
   return sorted[0] ?? null
 }
 
-// ── Make ID resolution ────────────────────────────────────────────────────
-
-async function resolveMakeId(displayName) {
-  // Try to resolve from the cached makes list (fastest path after first load)
-  const cached = await getCached('makes')
-  if (cached?.makes) {
-    const found = cached.makes.find(
-      (m) => m.name.toLowerCase() === displayName.toLowerCase(),
-    )
-    if (found?.id) return found.id
-  }
-  // Fallback heuristic: lowercase + spaces → hyphens (works for most CarQuery IDs)
-  return displayName.toLowerCase().replace(/\s+/g, '-')
-}
-
 // ── Public API ────────────────────────────────────────────────────────────
 
 export async function getMakes() {
@@ -214,14 +235,17 @@ export async function getMakes() {
   if (cached) return cached
 
   try {
-    const data = await fetchCarQuery({ cmd: 'getMakes' })
-    const makes = (data.Makes ?? [])
-      .map((m) => ({ id: m.make_id, name: m.make_display }))
+    const url = `${NHTSA_BASE}/GetAllMakes?format=json`
+    const res = await fetchWithTimeout(url)
+    if (!res.ok) throw new Error(`NHTSA HTTP ${res.status}`)
+    const data = await res.json()
+    const makes = (data.Results ?? [])
+      .map((m) => ({ id: m.Make_ID, name: titleCase(m.Make_Name) }))
       .sort((a, b) => a.name.localeCompare(b.name))
 
     if (makes.length > 0) {
       const result = { makes }
-      await setCache('makes', 'makes', 'carquery', result, TTL_DAYS_MAKES)
+      await setCache('makes', 'makes', 'nhtsa', result, TTL_DAYS_MAKES)
       return result
     }
   } catch {
@@ -245,22 +269,27 @@ export async function getModels(make) {
   const cached = await getCached(cacheKey)
   if (cached) return cached
 
-  // Resolve the CarQuery make_id before calling the API
-  const makeId = await resolveMakeId(make)
-
   try {
-    const data = await fetchCarQuery({ cmd: 'getModels', make: makeId, full_results: '1' })
-    const models = (data.Models ?? [])
-      .map((m) => ({
-        name: m.model_name,
-        yearBegin: Number(m.model_year_begin) || 0,
-        yearEnd: Number(m.model_year_end) || 0,
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name))
+    const url = `${NHTSA_BASE}/GetModelsForMake/${encodeURIComponent(make)}?format=json`
+    const res = await fetchWithTimeout(url)
+    if (!res.ok) throw new Error(`NHTSA HTTP ${res.status}`)
+    const data = await res.json()
+
+    const seen = new Set()
+    const models = (data.Results ?? [])
+      .map((m) => titleCase(m.Model_Name))
+      .filter((name) => {
+        if (seen.has(name)) return false
+        seen.add(name)
+        return true
+      })
+      .sort((a, b) => a.localeCompare(b))
+      // NHTSA doesn't expose per-model year ranges; getYears() falls back to a generous range when both are 0
+      .map((name) => ({ name, yearBegin: 0, yearEnd: 0 }))
 
     if (models.length > 0) {
       const result = { models }
-      await setCache(cacheKey, 'models', 'carquery', result, TTL_DAYS_MODELS)
+      await setCache(cacheKey, 'models', 'nhtsa', result, TTL_DAYS_MODELS)
       return result
     }
   } catch {
@@ -282,27 +311,33 @@ export async function getModels(make) {
 export async function getYears(make, model) {
   if (!make || !model) return { years: [] }
 
-  const modelsData = await getModels(make)
-  const found = modelsData.models?.find(
-    (m) => m.name.toLowerCase() === model.toLowerCase(),
-  )
+  const cacheKey = `years:${make.toLowerCase().replace(/\s+/g, '_')}:${model.toLowerCase().replace(/\s+/g, '_')}`
+  const cached = await getCached(cacheKey)
+  if (cached) return cached
 
   const currentYear = new Date().getFullYear()
+  const candidateYears = []
+  for (let y = currentYear + 1; y >= 1995; y--) candidateYears.push(y)
 
-  if (!found || (found.yearBegin === 0 && found.yearEnd === 0)) {
-    // Generate a generous fallback range (1995 → current year)
-    const years = []
-    for (let y = currentYear; y >= 1995; y--) years.push(y)
-    return { years }
+  try {
+    // NHTSA has no single "years for model" endpoint — probe GetModelsForMakeYear
+    // per candidate year, in bounded-concurrency chunks (not all-at-once) to avoid
+    // tripping NHTSA rate limiting under concurrent multi-user traffic. Result is
+    // cached for 30 days, so this cost is paid once per make+model.
+    const perYear = await probeYearsInChunks(make, model, candidateYears)
+    const years = perYear.filter((y) => y !== null).sort((a, b) => b - a)
+    if (years.length > 0) {
+      const result = { years }
+      await setCache(cacheKey, 'years', 'nhtsa', result, TTL_DAYS_YEARS)
+      return result
+    }
+  } catch {
+    // fall through to fallback range
   }
 
-  const start = found.yearBegin > 0 ? Math.max(found.yearBegin, 1990) : 1990
-  const end = found.yearEnd > 0 && found.yearEnd <= currentYear + 1
-    ? found.yearEnd
-    : currentYear
-
+  // Fallback: generous range (1995 → current year)
   const years = []
-  for (let y = end; y >= start; y--) years.push(y)
+  for (let y = currentYear; y >= 1995; y--) years.push(y)
   return { years }
 }
 
