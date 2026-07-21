@@ -1,36 +1,14 @@
 import VehicleTemplate from '../models/VehicleTemplate.js'
+import { VEHICLE_MAKES } from '../data/vehicleMakes.js'
 
 const CARQUERY_BASE = 'https://www.carqueryapi.com/api/0.3/'
 const NHTSA_BASE = 'https://vpic.nhtsa.dot.gov/api/vehicles'
 const FETCH_TIMEOUT_MS = 8_000
 
-const TTL_DAYS_MAKES = 30
 const TTL_DAYS_MODELS = 30
 const TTL_DAYS_YEARS = 30
 const TTL_DAYS_TRIMS = 30
 const TTL_DAYS_VIN = 90
-
-// Curated fallback — covers the Dominican market + common imports
-const FALLBACK_MAKES = [
-  'Acura', 'Alfa Romeo', 'Audi',
-  'BMW', 'Buick',
-  'Cadillac', 'Chevrolet', 'Chrysler', 'Citroën',
-  'Daihatsu', 'Dodge',
-  'Ferrari', 'Fiat', 'Ford',
-  'Genesis', 'GMC',
-  'Honda', 'Hyundai',
-  'Infiniti', 'Isuzu',
-  'Jaguar', 'Jeep',
-  'Kia',
-  'Land Rover', 'Lexus', 'Lincoln',
-  'Mazda', 'Mercedes-Benz', 'Mini', 'Mitsubishi',
-  'Nissan',
-  'Peugeot', 'Porsche',
-  'RAM', 'Renault',
-  'Subaru', 'Suzuki',
-  'Tesla', 'Toyota',
-  'Volkswagen', 'Volvo',
-]
 
 // Curated model fallback for brands most common in DR
 const FALLBACK_MODELS = {
@@ -230,53 +208,19 @@ function mostCommon(trims, extract, normalize) {
 
 // ── Public API ────────────────────────────────────────────────────────────
 
-// GetAllMakes returns every registered manufacturer NHTSA tracks (industrial
-// equipment, trailers, custom/artisan assemblers, etc.) — thousands of
-// irrelevant entries for a car-dealership form. Restricting to these vehicle
-// types keeps only real passenger cars, trucks, and SUVs/vans.
-const MAKES_VEHICLE_TYPES = ['car', 'truck', 'multipurpose passenger vehicle (mpv)']
-
+// NHTSA's make endpoints (GetAllMakes, GetMakesForVehicleType/*) mix real
+// commercial makes with industrial equipment, trailers, kit-car builders,
+// and inactive niche/EV startups no dealership customer would select — even
+// after filtering by vehicle type. Makes is therefore served from a static
+// curated whitelist (see data/vehicleMakes.js) instead of NHTSA, so there is
+// nothing to fetch or cache here. Models/years still come from NHTSA once a
+// make from this list is chosen — the noise problem never affected those.
 export async function getMakes() {
-  const cached = await getCached('makes')
-  if (cached) return cached
-
-  try {
-    const responses = await Promise.all(
-      MAKES_VEHICLE_TYPES.map(async (vehicleType) => {
-        const url = `${NHTSA_BASE}/GetMakesForVehicleType/${encodeURIComponent(vehicleType)}?format=json`
-        const res = await fetchWithTimeout(url)
-        if (!res.ok) throw new Error(`NHTSA HTTP ${res.status}`)
-        const data = await res.json()
-        return data.Results ?? []
-      }),
-    )
-
-    const byName = new Map()
-    for (const entry of responses.flat()) {
-      const name = titleCase(entry.MakeName ?? '')
-      if (!name || byName.has(name)) continue
-      byName.set(name, { id: entry.MakeId, name })
-    }
-
-    const makes = [...byName.values()].sort((a, b) => a.name.localeCompare(b.name))
-
-    if (makes.length > 0) {
-      const result = { makes }
-      await setCache('makes', 'makes', 'nhtsa', result, TTL_DAYS_MAKES)
-      return result
-    }
-  } catch {
-    // fall through to hardcoded fallback
-  }
-
-  const result = {
-    makes: FALLBACK_MAKES.map((name) => ({
-      id: name.toLowerCase().replace(/\s+/g, '-'),
-      name,
-    })),
-  }
-  await setCache('makes', 'makes', 'fallback', result, 1)
-  return result
+  const makes = VEHICLE_MAKES.map((name) => ({
+    id: name.toLowerCase().replace(/\s+/g, '-'),
+    name,
+  }))
+  return { makes }
 }
 
 export async function getModels(make) {

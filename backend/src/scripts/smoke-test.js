@@ -481,10 +481,36 @@ async function run() {
       'Second request should be served from cache, not re-write the document.',
     )
 
+    // vehicle-data "makes": served from a static curated whitelist, not NHTSA —
+    // must respond instantly with no VehicleTemplate document ever written.
+    const makesFirstResponse = await request(app).get('/api/vehicle-data/makes')
+    assert.equal(makesFirstResponse.status, 200)
+    assert.ok(Array.isArray(makesFirstResponse.body.makes))
+    assert.ok(makesFirstResponse.body.makes.length >= 50, 'Expected the curated makes whitelist to have at least 50 entries.')
+    assert.ok(makesFirstResponse.body.makes.some((m) => m.name === 'Toyota'))
+    assert.ok(makesFirstResponse.body.makes.some((m) => m.name === 'Honda'))
+    assert.ok(
+      !makesFirstResponse.body.makes.some((m) => /ironworks|custom|industrial|trailer/i.test(m.name)),
+      'Curated makes whitelist must not contain industrial/custom/trailer noise.',
+    )
+
+    const makesSecondResponse = await request(app).get('/api/vehicle-data/makes')
+    assert.equal(makesSecondResponse.status, 200)
+    assert.deepEqual(makesSecondResponse.body.makes, makesFirstResponse.body.makes)
+
+    const makesCacheDoc = await VehicleTemplate.findOne({ cacheKey: 'makes' }).lean()
+    assert.equal(
+      makesCacheDoc,
+      null,
+      'getMakes() is a static whitelist now — it must not read/write a Mongo cache document.',
+    )
+
     // Enum widening to include 'years' must not break create/update of existing
-    // cache document types (makes/models/trims/vin).
+    // cache document types (makes/models/trims/vin). 'makes' no longer has a
+    // real write path, but the enum value itself must stay valid for any
+    // legacy cache documents still sitting in production until cleared.
     for (const [type, source] of [
-      ['makes', 'nhtsa'],
+      ['makes', 'local'],
       ['models', 'nhtsa'],
       ['trims', 'carquery'],
       ['vin', 'nhtsa'],
