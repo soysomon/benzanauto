@@ -13,6 +13,7 @@
     "superadmin:reset-password": "node src/scripts/reset-superadmin-password.js",
     "indexes:diff": "node src/scripts/sync-indexes.js",
     "indexes:sync": "node src/scripts/sync-indexes.js --apply",
+    "vehicle-cache:clear": "node src/scripts/clear-vehicle-template-cache.js",
     "audit:prod": "npm audit --omit=dev",
     "verify": "npm run smoke && npm run audit:prod"
   },
