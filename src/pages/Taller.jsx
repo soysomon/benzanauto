@@ -518,10 +518,6 @@ export default function Taller() {
     <>
       {/* Hero */}
       <section className="relative pt-32 pb-0 overflow-hidden bg-white">
-        <div
-          className="absolute inset-0 pointer-events-none"
-          style={{ background: 'radial-gradient(ellipse at 30% 60%, rgba(212, 0, 26, 0.06) 0%, transparent 60%)' }}
-        />
         <div className="container-pad relative z-10 pb-16">
           <div className="flex items-center gap-3 mb-6">
             <span className="block w-8 h-px bg-b-red" />
@@ -568,7 +564,6 @@ export default function Taller() {
             alt="Taller Benzan"
             className="w-full h-full object-cover"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-white via-transparent to-neutral-50" />
         </div>
       </section>
 
