@@ -366,17 +366,6 @@ function Step3({ data, onChange }) {
           loading={yearsLoading}
           error={yearsError}
         />
-
-        <div>
-          <label className="block font-body text-[10px] uppercase tracking-widest text-neutral-400 mb-1.5">Placa</label>
-          <input
-            type="text"
-            placeholder="Ej. A123456"
-            value={data.placa || ''}
-            onChange={e => onChange({ ...data, placa: e.target.value })}
-            className="w-full bg-white border border-neutral-200 focus:border-b-red/60 text-neutral-900 font-body text-sm px-3 py-2.5 outline-none transition-colors duration-200 placeholder:text-neutral-300"
-          />
-        </div>
       </div>
     </div>
   )
@@ -403,7 +392,6 @@ function Step4({ service, date, time, vehicleData, onConfirm }) {
           { label: 'Nombre',    value: vehicleData.nombre || '—' },
           { label: 'Teléfono',  value: vehicleData.telefono || '—' },
           { label: 'Vehículo',  value: [vehicleData.marca, vehicleData.modelo, vehicleData.año].filter(Boolean).join(' ') || '—' },
-          { label: 'Placa',     value: vehicleData.placa || '—' },
         ].map(row => (
           <div key={row.label} className="flex items-start justify-between gap-4 py-2.5 border-b border-neutral-200">
             <span className="font-body text-[10px] uppercase tracking-widest text-neutral-400 flex-shrink-0">{row.label}</span>
@@ -450,8 +438,7 @@ function CitaWizard() {
       `Hora: ${time}\n` +
       `Nombre: ${vehicleData.nombre || ''}\n` +
       `Teléfono: ${vehicleData.telefono || ''}\n` +
-      `Vehículo: ${[vehicleData.marca, vehicleData.modelo, vehicleData.año].filter(Boolean).join(' ')}\n` +
-      `Placa: ${vehicleData.placa || ''}`
+      `Vehículo: ${[vehicleData.marca, vehicleData.modelo, vehicleData.año].filter(Boolean).join(' ')}`
     )
     window.open(buildWhatsAppUrl(msg), '_blank', 'noopener,noreferrer')
   }
