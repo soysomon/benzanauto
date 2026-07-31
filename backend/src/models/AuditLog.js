@@ -13,6 +13,20 @@ const auditLogSchema = new mongoose.Schema({
     default: null,
     index: true,
   },
+  // Rol del actor/target AL MOMENTO de la acción, capturado en el momento de escritura.
+  // Deliberadamente separado del rol *actual* del usuario (que se obtiene vía populate y
+  // puede haber cambiado desde entonces) para que el historial de auditoría sea preciso
+  // incluso si luego se asciende, degrada o elimina a alguno de los dos usuarios.
+  actorRole: {
+    type: String,
+    default: null,
+    maxlength: 40,
+  },
+  targetRole: {
+    type: String,
+    default: null,
+    maxlength: 40,
+  },
   action: {
     type: String,
     required: true,
@@ -26,6 +40,11 @@ const auditLogSchema = new mongoose.Schema({
     maxlength: 80,
   },
   userAgent: {
+    type: String,
+    default: null,
+    maxlength: 300,
+  },
+  reason: {
     type: String,
     default: null,
     maxlength: 300,

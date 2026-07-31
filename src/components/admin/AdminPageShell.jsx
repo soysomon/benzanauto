@@ -4,11 +4,11 @@ import AdminViewTransition from './AdminViewTransition'
 import StatePanel from '../ui/StatePanel'
 
 const NAV_LINKS = [
-  { to: '/admin', label: 'Dashboard', superadminOnly: false },
-  { to: '/admin/campaigns', label: 'Campañas', roles: ['superadmin', 'admin', 'editor'] },
-  { to: '/admin/users', label: 'Usuarios', superadminOnly: true },
-  { to: '/admin/audit', label: 'Auditoría', superadminOnly: true },
-  { to: '/admin/security', label: 'Seguridad', superadminOnly: false },
+  { to: '/admin', label: 'Dashboard' },
+  { to: '/admin/campaigns', label: 'Campañas', roles: ['owner', 'superadmin', 'admin', 'editor'] },
+  { to: '/admin/users', label: 'Usuarios', roles: ['owner', 'superadmin'] },
+  { to: '/admin/audit', label: 'Auditoría', roles: ['owner', 'superadmin'] },
+  { to: '/admin/security', label: 'Seguridad' },
 ]
 
 function AdminNavLink({ to, label }) {
@@ -35,9 +35,9 @@ export default function AdminPageShell({
   sessionState,
   children,
   actions = null,
-  requireSuperadmin = false,
+  allowedRoles = null,
 }) {
-  const { user, loading, error, logout, isSuperadmin } = sessionState
+  const { user, loading, error, logout } = sessionState
   const headingId = 'admin-page-heading'
 
   if (loading) {
@@ -53,13 +53,15 @@ export default function AdminPageShell({
 
   if (!user) return null
 
-  if (requireSuperadmin && !isSuperadmin) {
+  const hasPageAccess = !allowedRoles || allowedRoles.includes(user.role)
+
+  if (!hasPageAccess) {
     return (
       <div className="min-h-screen bg-[#F7F7F7] px-6 py-12">
         <div className="mx-auto max-w-4xl bg-white rounded-[32px] shadow-sm">
           <StatePanel
             title="Acceso restringido"
-            message="Esta sección es exclusiva para super admins. Tu sesión sigue activa, pero no tiene permisos para ver esta vista."
+            message="Tu rol no tiene permisos para ver esta sección. Tu sesión sigue activa."
             actionLabel="Volver al dashboard"
             onAction={() => window.location.assign('/admin')}
             className="py-20"
@@ -103,7 +105,6 @@ export default function AdminPageShell({
 
         <div className="mx-auto max-w-7xl px-6 pb-4 flex flex-wrap gap-2">
           {NAV_LINKS
-            .filter((item) => !item.superadminOnly || isSuperadmin)
             .filter((item) => !item.roles || item.roles.includes(user.role))
             .map((item) => <AdminNavLink key={item.to} {...item} />)}
         </div>

@@ -38,7 +38,7 @@ const DEVICE_OPTIONS = [
 const HOMEPAGE_ROUTE = '/'
 
 function roleCanManageCampaigns(role) {
-  return ['superadmin', 'admin', 'editor'].includes(role)
+  return ['owner', 'superadmin', 'admin', 'editor'].includes(role)
 }
 
 function createCampaignForm() {

@@ -191,11 +191,11 @@ const FINAL_ACTION_OPTIONS = [
 ]
 
 function roleCanManageVehicles(role) {
-  return ['superadmin', 'admin', 'editor'].includes(role)
+  return ['owner', 'superadmin', 'admin', 'editor'].includes(role)
 }
 
 function roleCanDeleteVehicles(role) {
-  return ['superadmin', 'admin'].includes(role)
+  return ['owner', 'superadmin', 'admin'].includes(role)
 }
 
 function createSpecRow(key = '', value = '') {
@@ -1327,7 +1327,7 @@ export default function AdminDashboardPage() {
   }, [wizardOpen])
 
   const userRole = session?.user?.role ?? 'viewer'
-  const isSuperadmin = userRole === 'superadmin'
+  const isSuperadmin = userRole === 'superadmin' || userRole === 'owner'
   const canManageVehicles = roleCanManageVehicles(userRole)
   const canDeleteVehicles = roleCanDeleteVehicles(userRole)
   const currentStep = WIZARD_STEPS[wizardStepIndex]

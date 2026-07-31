@@ -122,7 +122,11 @@ export function useAdminPageSession({ redirectOnMissingToken = true } = {}) {
     loading,
     refreshing,
     error,
+    isOwner: session?.user?.role === 'owner',
     isSuperadmin: session?.user?.role === 'superadmin',
+    // Ambos roles pueden entrar a /admin/users y /admin/audit — la visibilidad fina
+    // de a quién ven/gestionan dentro de esas páginas la resuelve el backend.
+    canManageAdminUsers: session?.user?.role === 'owner' || session?.user?.role === 'superadmin',
     refreshSession,
     setError,
     clearSession,

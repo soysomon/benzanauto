@@ -487,6 +487,13 @@ export async function createInitialSuperAdmin({ name, username, email, password 
   const normalizedUsername = normalizeCredential(username)
   const existing = await User.findOne({ username: normalizedUsername })
 
+  if (existing?.role === 'owner') {
+    // Nunca degradar automáticamente a un owner: si SUPERADMIN_USERNAME coincide por error
+    // con el username de una cuenta owner, el bootstrap la deja intacta en vez de bajarla
+    // de rol en cada arranque del servidor.
+    return existing
+  }
+
   if (existing) {
     existing.name = name
     existing.email = email || existing.email

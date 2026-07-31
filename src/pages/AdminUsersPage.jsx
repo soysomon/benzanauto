@@ -2,6 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import AdminPageShell from '../components/admin/AdminPageShell'
 import FloatingToast from '../components/ui/FloatingToast'
 import { useAdminPageSession } from '../hooks/useAdminPageSession'
+import { ROLES, ROLE_LABELS, canAssignRole, canManageUser } from '../../shared/roles.js'
 import {
   blockAdminUser,
   createAdminUser,
@@ -13,12 +14,7 @@ import {
   updateAdminUserRole,
 } from '../lib/adminApi'
 
-const ROLE_OPTIONS = [
-  { value: 'superadmin', label: 'Super Admin' },
-  { value: 'admin', label: 'Admin' },
-  { value: 'editor', label: 'Editor' },
-  { value: 'viewer', label: 'Viewer' },
-]
+const ROLE_OPTIONS = ROLES.map((value) => ({ value, label: ROLE_LABELS[value] }))
 
 function createUserForm() {
   return {
@@ -106,6 +102,7 @@ export default function AdminUsersPage() {
     role: '',
     isActive: '',
     isBlocked: '',
+    includeOwners: false,
     page: 1,
   })
   const deferredSearch = useDeferredValue(filters.search.trim())
@@ -118,18 +115,23 @@ export default function AdminUsersPage() {
   const [form, setForm] = useState(createUserForm())
   const [formErrors, setFormErrors] = useState({})
   const [saving, setSaving] = useState(false)
-  const [passwordForm, setPasswordForm] = useState({ password: '', mustChangePassword: true })
+  const [passwordForm, setPasswordForm] = useState({ password: '', mustChangePassword: true, reason: '' })
   const [passwordFormErrors, setPasswordFormErrors] = useState({})
   const [passwordSaving, setPasswordSaving] = useState(false)
 
   const currentUserId = sessionState.user?.id ?? ''
+  const actorRole = sessionState.user?.role ?? ''
+  const assignableRoleOptions = useMemo(
+    () => ROLE_OPTIONS.filter((role) => canAssignRole(actorRole, role.value)),
+    [actorRole],
+  )
   const selectedUser = useMemo(
     () => users.find((user) => user.id === form.id) ?? null,
     [form.id, users],
   )
 
   useEffect(() => {
-    if (!sessionState.token || !sessionState.isSuperadmin) return
+    if (!sessionState.token || !sessionState.canManageAdminUsers) return
 
     let ignore = false
 
@@ -143,6 +145,7 @@ export default function AdminUsersPage() {
           role: filters.role || undefined,
           isActive: filters.isActive === '' ? undefined : filters.isActive,
           isBlocked: filters.isBlocked === '' ? undefined : filters.isBlocked,
+          includeOwners: sessionState.isOwner && filters.includeOwners ? true : undefined,
         })
 
         if (ignore) return
@@ -185,10 +188,12 @@ export default function AdminUsersPage() {
     editorMode,
     filters.isActive,
     filters.isBlocked,
+    filters.includeOwners,
     filters.page,
     filters.role,
     form.id,
-    sessionState.isSuperadmin,
+    sessionState.canManageAdminUsers,
+    sessionState.isOwner,
     sessionState.token,
   ])
 
@@ -196,7 +201,7 @@ export default function AdminUsersPage() {
     setEditorMode('create')
     setForm(createUserForm())
     setFormErrors({})
-    setPasswordForm({ password: '', mustChangePassword: true })
+    setPasswordForm({ password: '', mustChangePassword: true, reason: '' })
     setPasswordFormErrors({})
     setError('')
     setFeedback('')
@@ -215,7 +220,7 @@ export default function AdminUsersPage() {
       password: '',
     })
     setFormErrors({})
-    setPasswordForm({ password: '', mustChangePassword: true })
+    setPasswordForm({ password: '', mustChangePassword: true, reason: '' })
     setPasswordFormErrors({})
     setError('')
     setFeedback('')
@@ -228,6 +233,7 @@ export default function AdminUsersPage() {
       role: filters.role || undefined,
       isActive: filters.isActive === '' ? undefined : filters.isActive,
       isBlocked: filters.isBlocked === '' ? undefined : filters.isBlocked,
+      includeOwners: sessionState.isOwner && filters.includeOwners ? true : undefined,
     })
 
     setUsers(response.data ?? [])
@@ -297,8 +303,8 @@ export default function AdminUsersPage() {
       setPasswordFormErrors({})
       const response = await updateAdminUserPassword(sessionState.token, form.id, passwordForm)
       await refreshUsers()
-      setFeedback(response.message ?? 'Contraseña del usuario actualizada correctamente.')
-      setPasswordForm({ password: '', mustChangePassword: true })
+      setFeedback(response.message ?? 'Contraseña del usuario actualizada correctamente. Las sesiones activas de esa cuenta quedaron invalidadas.')
+      setPasswordForm({ password: '', mustChangePassword: true, reason: '' })
     } catch (submitError) {
       const nextFieldErrors = mapFieldErrors(submitError?.details)
       setPasswordFormErrors(nextFieldErrors)
@@ -309,14 +315,29 @@ export default function AdminUsersPage() {
   }
 
   const handleBlockToggle = async (user) => {
+    const isBlocking = !user.isBlocked
+
+    if (isBlocking) {
+      const confirmed = window.confirm(
+        `¿Bloquear a ${user.name}? Se invalidarán todas sus sesiones activas de inmediato.`,
+      )
+      if (!confirmed) return
+    }
+
+    const reason = window.prompt(
+      isBlocking ? 'Motivo del bloqueo (opcional):' : 'Motivo del desbloqueo (opcional):',
+      '',
+    )
+    if (reason === null) return // canceló el prompt
+
     try {
       setError('')
       setFeedback('')
-      const response = user.isBlocked
-        ? await unblockAdminUser(sessionState.token, user.id)
-        : await blockAdminUser(sessionState.token, user.id)
+      const response = isBlocking
+        ? await blockAdminUser(sessionState.token, user.id, { reason: reason || undefined })
+        : await unblockAdminUser(sessionState.token, user.id, { reason: reason || undefined })
       await refreshUsers()
-      setFeedback(response.message ?? (user.isBlocked ? 'Usuario desbloqueado correctamente.' : 'Usuario bloqueado correctamente.'))
+      setFeedback(response.message ?? (isBlocking ? 'Usuario bloqueado correctamente.' : 'Usuario desbloqueado correctamente.'))
     } catch (submitError) {
       setError(submitError.message ?? 'No se pudo actualizar el bloqueo del usuario.')
     }
@@ -345,7 +366,7 @@ export default function AdminUsersPage() {
       title="Gestión de usuarios"
       description="Alta, edición, bloqueo y control de accesos para cuentas administrativas del panel."
       sessionState={sessionState}
-      requireSuperadmin
+      allowedRoles={['owner', 'superadmin']}
       actions={(
         <button
           type="button"
@@ -394,6 +415,17 @@ export default function AdminUsersPage() {
             </select>
           </div>
 
+          {sessionState.isOwner ? (
+            <label className="inline-flex items-center gap-2 font-body text-sm text-[#666]">
+              <input
+                type="checkbox"
+                checked={filters.includeOwners}
+                onChange={(event) => setFilters((current) => ({ ...current, includeOwners: event.target.checked, page: 1 }))}
+              />
+              Incluir cuentas owner en el listado
+            </label>
+          ) : null}
+
           {error ? (
             <div className="rounded-2xl border border-[#ffd6da] bg-[#FFF2F3] px-4 py-3.5 font-body text-sm text-[#b31a2b]">
               {error}
@@ -414,6 +446,7 @@ export default function AdminUsersPage() {
               <div className="px-5 py-8 font-body text-sm text-[#777]">No hay usuarios que coincidan con los filtros.</div>
             ) : users.map((user) => {
               const isCurrentUser = user.id === currentUserId
+              const canManageThisUser = !isCurrentUser && canManageUser(actorRole, user.role)
               return (
                 <div key={user.id} className="grid grid-cols-[minmax(0,2fr)_120px_120px_120px] gap-4 items-center px-5 py-4 border-b last:border-b-0 border-black/5">
                   <button type="button" onClick={() => openEdit(user)} className="text-left">
@@ -428,12 +461,15 @@ export default function AdminUsersPage() {
                       {user.isBlocked ? 'Bloqueado' : user.isActive ? 'Activo' : 'Inactivo'}
                     </StatusBadge>
                     {user.mustChangePassword ? <StatusBadge tone="warning">Debe cambiar clave</StatusBadge> : null}
+                    {isCurrentUser ? <StatusBadge>Tu cuenta</StatusBadge> : null}
                   </div>
                   <div className="flex items-center justify-end gap-2">
-                    <button type="button" onClick={() => handleBlockToggle(user)} className="font-body text-xs text-[#777] hover:text-[#0A0A0A] transition-colors">
-                      {user.isBlocked ? 'Desbloquear' : 'Bloquear'}
-                    </button>
-                    {!isCurrentUser ? (
+                    {canManageThisUser ? (
+                      <button type="button" onClick={() => handleBlockToggle(user)} className="font-body text-xs text-[#777] hover:text-[#0A0A0A] transition-colors">
+                        {user.isBlocked ? 'Desbloquear' : 'Bloquear'}
+                      </button>
+                    ) : null}
+                    {canManageThisUser ? (
                       <button type="button" onClick={() => handleDelete(user)} className="font-body text-xs text-[#b31a2b] hover:text-[#8e1422] transition-colors">
                         Desactivar
                       </button>
@@ -558,10 +594,15 @@ export default function AdminUsersPage() {
                     }}
                     className={inputClass(Boolean(formErrors.role))}
                   >
-                    {ROLE_OPTIONS.map((role) => (
+                    {assignableRoleOptions.map((role) => (
                       <option key={role.value} value={role.value}>{role.label}</option>
                     ))}
                   </select>
+                  <p className="mt-2 font-body text-xs text-[#8A8A8A]">
+                    {actorRole === 'owner'
+                      ? 'Como owner puedes asignar cualquier rol, incluido owner y superadmin.'
+                      : 'Como superadmin puedes asignar admin, editor o viewer. Owner y superadmin son exclusivos del owner.'}
+                  </p>
                   <FieldError message={formErrors.role} />
                 </div>
 
@@ -653,6 +694,21 @@ export default function AdminUsersPage() {
                   <FieldError message={passwordFormErrors.password} />
                 </div>
 
+                <div>
+                  <label className="block font-body text-sm text-[#666] mb-2" htmlFor="reset-user-reason">
+                    Motivo (opcional)
+                  </label>
+                  <input
+                    id="reset-user-reason"
+                    type="text"
+                    value={passwordForm.reason}
+                    onChange={(event) => setPasswordForm((current) => ({ ...current, reason: event.target.value }))}
+                    placeholder="Ej. Recuperación de acceso solicitada por el usuario"
+                    className={inputClass(false)}
+                    maxLength={300}
+                  />
+                </div>
+
                 <label className="inline-flex items-center gap-2 font-body text-sm text-[#666]">
                   <input
                     type="checkbox"
@@ -662,9 +718,18 @@ export default function AdminUsersPage() {
                   Pedir cambio en el próximo acceso
                 </label>
 
+                <p className="font-body text-xs text-[#8A8A8A]">
+                  Al confirmar, se invalidarán todas las sesiones activas de {selectedUser.name}.
+                </p>
+
                 <button
                   type="submit"
                   disabled={passwordSaving}
+                  onClick={(event) => {
+                    if (!window.confirm(`¿Restablecer la contraseña de ${selectedUser.name}? Sus sesiones activas se cerrarán de inmediato.`)) {
+                      event.preventDefault()
+                    }
+                  }}
                   className="rounded-full border border-black/10 px-5 py-3 font-body text-sm text-[#0A0A0A] hover:bg-[#F3F3F3] disabled:opacity-50 transition-colors"
                 >
                   {passwordSaving ? 'Actualizando...' : 'Cambiar contraseña'}

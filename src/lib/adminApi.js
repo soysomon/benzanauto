@@ -102,17 +102,19 @@ export function updateAdminUserRole(token, id, payload) {
   })
 }
 
-export function blockAdminUser(token, id) {
+export function blockAdminUser(token, id, payload = {}) {
   return apiRequest(`/admin/users/${id}/block`, {
     method: 'PATCH',
     token,
+    body: payload,
   })
 }
 
-export function unblockAdminUser(token, id) {
+export function unblockAdminUser(token, id, payload = {}) {
   return apiRequest(`/admin/users/${id}/unblock`, {
     method: 'PATCH',
     token,
+    body: payload,
   })
 }
 

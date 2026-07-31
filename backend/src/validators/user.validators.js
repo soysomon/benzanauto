@@ -15,6 +15,9 @@ export const userListQuerySchema = z.object({
   role: z.enum(ROLES).optional(),
   isActive: booleanish.optional(),
   isBlocked: booleanish.optional(),
+  // Solo tiene efecto para un actor owner: vista especial explícita para incluir
+  // también a otros owners en el listado (por defecto quedan ocultos).
+  includeOwners: booleanish.optional(),
 })
 
 export const createUserBodySchema = z.object({
@@ -57,19 +60,27 @@ export const updateUserBodySchema = z.object({
     .optional(),
   isActive: booleanish.optional(),
   mustChangePassword: booleanish.optional(),
+  reason: optionalTrimmedString(300),
 }).refine((value) => Object.keys(value).length > 0, {
   message: 'Debes enviar al menos un campo para actualizar.',
 })
 
 export const updateUserStatusBodySchema = z.object({
   isActive: booleanish,
+  reason: optionalTrimmedString(300),
 })
 
 export const updateUserRoleBodySchema = z.object({
   role: z.enum(ROLES),
+  reason: optionalTrimmedString(300),
 })
 
 export const updateUserPasswordBodySchema = z.object({
   password: trimmedString('La contrasena', { min: 12, max: 128 }),
   mustChangePassword: booleanish.optional().default(true),
+  reason: optionalTrimmedString(300),
+})
+
+export const userActionReasonBodySchema = z.object({
+  reason: optionalTrimmedString(300),
 })

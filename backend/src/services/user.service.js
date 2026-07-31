@@ -1,4 +1,4 @@
-import { canAssignRole, canManageUser } from '../types/roles.js'
+import { ROLES, canAssignRole, canManageUser } from '../types/roles.js'
 import { User } from '../models/User.js'
 import { buildPaginationMeta, getPagination } from '../utils/pagination.js'
 import { conflict, forbidden, notFound } from '../utils/api-error.js'
@@ -11,45 +11,133 @@ import {
 import { recordAuditLog } from './audit.service.js'
 import { assertPasswordStrength, normalizeCredential } from '../utils/password-policy.js'
 
+// Roles con "piso" protegido: el sistema nunca debe quedar sin al menos un usuario
+// activo, no bloqueado y no eliminado en estos roles.
+const PROTECTED_FLOOR_ROLES = new Set(['owner', 'superadmin'])
+
 function escapeRegExp(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-async function assertCanManageTarget(actor, target) {
+async function logDenied(actor, target, context, reason) {
+  await recordAuditLog({
+    actorId: actor.id,
+    actorRole: actor.role,
+    targetUserId: target.id,
+    targetRole: target.role,
+    action: 'unauthorized_admin_action_denied',
+    ip: context.ipAddress,
+    userAgent: context.userAgent,
+    metadata: { reason },
+  })
+}
+
+async function assertCanManageTarget(actor, target, context = {}) {
   if (!canManageUser(actor.role, target.role)) {
+    await logDenied(actor, target, context, 'role_hierarchy_violation')
     throw forbidden('No puedes gestionar ese usuario.')
   }
 }
 
-async function assertNotLastActiveSuperadmin(target, { nextRole, nextIsActive, nextDeletedAt } = {}) {
-  const willRemainSuperadmin = (nextRole ?? target.role) === 'superadmin'
-  const willRemainActive = nextIsActive ?? target.isActive
-  const willRemainDeleted = nextDeletedAt ?? target.deletedAt
+/**
+ * Owner gestionando a OTRO owner (reset password, bloqueo, baja, cambio de rol) exige que
+ * exista más de un owner activo en el sistema ANTES de la acción — incluso para acciones
+ * como resetear contraseña que no reducen por sí mismas el conteo de owners activos.
+ * Es una política deliberada de cuatro-ojos: un único owner activo no puede, por sí solo,
+ * tomar control de otra cuenta owner (aunque esté bloqueada); para ese caso extremo el
+ * camino de recuperación es el script `create-owner-admin.js` con acceso directo al servidor.
+ * unblockUser queda exento a propósito: desbloquear es la acción de recuperación en sí.
+ */
+async function assertMultipleActiveOwnersForCrossOwnerAction(actor, target) {
+  if (actor.role !== 'owner' || target.role !== 'owner') return
+  if (String(actor.id) === String(target.id)) return
 
-  if (willRemainSuperadmin && willRemainActive && !willRemainDeleted) {
-    return
-  }
-
-  if (target.role !== 'superadmin' || target.deletedAt) {
-    return
-  }
-
-  const activeSuperadmins = await User.countDocuments({
-    role: 'superadmin',
+  const activeOwners = await User.countDocuments({
+    role: 'owner',
     isActive: true,
+    isBlocked: false,
+    deletedAt: null,
+  })
+
+  if (activeOwners < 2) {
+    throw forbidden('Se requiere más de un owner activo para gestionar la cuenta de otro owner.')
+  }
+}
+
+/**
+ * Impide dejar el sistema sin ningún usuario activo/utilizable en un rol con piso protegido
+ * (owner, superadmin). Sustituye a la antigua assertNotLastActiveSuperadmin: esa versión no
+ * excluía a usuarios bloqueados del conteo de "activos", así que un superadmin bloqueado
+ * (isBlocked=true, isActive=true) contaba como respaldo aunque no pudiera iniciar sesión.
+ *
+ * El piso de 'owner' es incondicional: siempre debe quedar al menos un owner activo, porque
+ * solo un owner puede crear/gestionar a otro owner (sin eso, no hay forma de recuperar la
+ * cuenta break-glass vía API).
+ *
+ * El piso de 'superadmin' es condicional: si ya existe al menos un owner activo, no hace
+ * falta seguir exigiendo un superadmin — el owner puede recrear superadmins libremente en
+ * cualquier momento (canAssignRole). El requisito estricto de "al menos un superadmin activo"
+ * solo aplica si TAMPOCO hay ningún owner activo (p. ej. sistemas que todavía no adoptaron el
+ * rol owner), preservando el comportamiento histórico para ese caso.
+ */
+async function assertNotLastActiveInRole(target, { nextRole, nextIsActive, nextIsBlocked, nextDeletedAt } = {}) {
+  const role = target.role
+  if (!PROTECTED_FLOOR_ROLES.has(role)) return
+
+  const willKeepRole = (nextRole ?? role) === role
+  const willBeActive = nextIsActive ?? target.isActive
+  const willBeBlocked = nextIsBlocked ?? target.isBlocked
+  const willBeDeleted = Boolean(nextDeletedAt ?? target.deletedAt)
+
+  const remainsUsable = willKeepRole && willBeActive && !willBeBlocked && !willBeDeleted
+  if (remainsUsable) return
+
+  const remaining = await User.countDocuments({
+    role,
+    isActive: true,
+    isBlocked: false,
     deletedAt: null,
     _id: { $ne: target._id },
   })
 
-  if (activeSuperadmins === 0) {
-    throw forbidden('No puedes dejar el sistema sin un superadmin activo.')
+  if (remaining > 0) return
+
+  if (role === 'superadmin') {
+    const activeOwners = await User.countDocuments({ role: 'owner', isActive: true, isBlocked: false, deletedAt: null })
+    if (activeOwners > 0) return
   }
+
+  throw forbidden(`No puedes dejar el sistema sin un ${role} activo.`)
 }
 
-function buildListFilter(query) {
-  const filter = { deletedAt: null }
+function resolveVisibleRoles(actor, query) {
+  if (actor.role === 'owner') {
+    // Por defecto un owner no ve a otros owners en el listado normal; hace falta el filtro
+    // explícito includeOwners=true (pensado como "vista especial", no la vista de todos los días).
+    if (query.includeOwners) return null
+    return ROLES.filter((role) => role !== 'owner')
+  }
 
-  if (query.role) filter.role = query.role
+  if (actor.role === 'superadmin') {
+    // Un superadmin jamás ve a otros superadmins ni a owners, ni siquiera por ID directo.
+    return ['admin', 'editor', 'viewer']
+  }
+
+  return []
+}
+
+function buildListFilter(query, actor) {
+  const filter = { deletedAt: null }
+  const visibleRoles = resolveVisibleRoles(actor, query)
+
+  if (visibleRoles === null) {
+    if (query.role) filter.role = query.role
+  } else if (query.role) {
+    filter.role = visibleRoles.includes(query.role) ? query.role : { $in: [] }
+  } else {
+    filter.role = { $in: visibleRoles }
+  }
+
   if (typeof query.isActive === 'boolean') filter.isActive = query.isActive
   if (typeof query.isBlocked === 'boolean') filter.isBlocked = query.isBlocked
 
@@ -65,9 +153,9 @@ function buildListFilter(query) {
   return filter
 }
 
-export async function listUsers(query) {
+export async function listUsers(query, actor) {
   const { page, limit, skip } = getPagination(query, { defaultLimit: 20, maxLimit: 100 })
-  const filter = buildListFilter(query)
+  const filter = buildListFilter(query, actor)
 
   const [data, total] = await Promise.all([
     User.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
@@ -80,11 +168,11 @@ export async function listUsers(query) {
   }
 }
 
-export async function getUserById(userId, actor) {
+export async function getUserById(userId, actor, context = {}) {
   const target = await User.findById(userId)
   if (!target || target.deletedAt) throw notFound('Usuario no encontrado.')
 
-  await assertCanManageTarget(actor, target)
+  await assertCanManageTarget(actor, target, context)
   return target.toSafeJSON()
 }
 
@@ -124,7 +212,9 @@ export async function createUser(payload, actor, context = {}) {
 
   await recordAuditLog({
     actorId: actor.id,
+    actorRole: actor.role,
     targetUserId: user.id,
+    targetRole: user.role,
     action: 'user_created',
     ip: context.ipAddress,
     userAgent: context.userAgent,
@@ -144,7 +234,7 @@ export async function updateUser(userId, payload, actor, context = {}) {
   const target = await User.findById(userId)
   if (!target || target.deletedAt) throw notFound('Usuario no encontrado.')
 
-  await assertCanManageTarget(actor, target)
+  await assertCanManageTarget(actor, target, context)
 
   if (payload.username && normalizeCredential(payload.username) !== target.username) {
     const sameUsername = await User.findOne({ username: normalizeCredential(payload.username), _id: { $ne: target._id } })
@@ -168,7 +258,11 @@ export async function updateUser(userId, payload, actor, context = {}) {
       throw forbidden('No puedes desactivar tu propia cuenta.')
     }
 
-    await assertNotLastActiveSuperadmin(target, { nextIsActive: payload.isActive })
+    if (payload.isActive === false) {
+      await assertMultipleActiveOwnersForCrossOwnerAction(actor, target)
+    }
+
+    await assertNotLastActiveInRole(target, { nextIsActive: payload.isActive })
     target.isActive = payload.isActive
   }
 
@@ -181,12 +275,16 @@ export async function updateUser(userId, payload, actor, context = {}) {
 
   await recordAuditLog({
     actorId: actor.id,
+    actorRole: actor.role,
     targetUserId: target.id,
+    targetRole: target.role,
     action: 'user_updated',
     ip: context.ipAddress,
     userAgent: context.userAgent,
+    reason: payload.reason ?? null,
     metadata: {
       fields: Object.keys(payload),
+      sessionsInvalidated: payload.isActive === false,
     },
   })
 
@@ -197,10 +295,12 @@ export async function updateUserPassword(userId, payload, actor, context = {}) {
   const target = await User.findById(userId)
   if (!target || target.deletedAt) throw notFound('Usuario no encontrado.')
 
-  await assertCanManageTarget(actor, target)
+  await assertCanManageTarget(actor, target, context)
   if (actor.id === target.id) {
     throw forbidden('Usa el cambio de contraseña personal para tu propia cuenta.')
   }
+
+  await assertMultipleActiveOwnersForCrossOwnerAction(actor, target)
 
   assertPasswordStrength(payload.password, {
     username: target.username,
@@ -225,13 +325,17 @@ export async function updateUserPassword(userId, payload, actor, context = {}) {
 
   await recordAuditLog({
     actorId: actor.id,
+    actorRole: actor.role,
     targetUserId: target.id,
-    action: 'password_changed',
+    targetRole: target.role,
+    action: `${actor.role}_reset_${target.role}_password`,
     ip: context.ipAddress,
     userAgent: context.userAgent,
+    reason: payload.reason ?? null,
     metadata: {
       byAdmin: true,
       mustChangePassword: target.mustChangePassword,
+      sessionsInvalidated: true,
     },
   })
 
@@ -242,14 +346,17 @@ export async function updateUserStatus(userId, payload, actor, context = {}) {
   return updateUser(userId, payload, actor, context)
 }
 
-export async function blockUser(userId, actor, context = {}) {
+export async function blockUser(userId, payload, actor, context = {}) {
   const target = await User.findById(userId)
   if (!target || target.deletedAt) throw notFound('Usuario no encontrado.')
 
-  await assertCanManageTarget(actor, target)
+  await assertCanManageTarget(actor, target, context)
   if (actor.id === target.id) {
     throw forbidden('No puedes bloquear tu propia cuenta.')
   }
+
+  await assertMultipleActiveOwnersForCrossOwnerAction(actor, target)
+  await assertNotLastActiveInRole(target, { nextIsBlocked: true })
 
   target.isBlocked = true
   target.updatedBy = actor.id
@@ -258,11 +365,14 @@ export async function blockUser(userId, actor, context = {}) {
 
   await recordAuditLog({
     actorId: actor.id,
+    actorRole: actor.role,
     targetUserId: target.id,
-    action: 'user_blocked',
+    targetRole: target.role,
+    action: `${actor.role}_blocked_${target.role}`,
     ip: context.ipAddress,
     userAgent: context.userAgent,
-    metadata: {},
+    reason: payload?.reason ?? null,
+    metadata: { sessionsInvalidated: true },
   })
 
   await notifyUserBlockState(target)
@@ -270,11 +380,11 @@ export async function blockUser(userId, actor, context = {}) {
   return target.toSafeJSON()
 }
 
-export async function unblockUser(userId, actor, context = {}) {
+export async function unblockUser(userId, payload, actor, context = {}) {
   const target = await User.findById(userId)
   if (!target || target.deletedAt) throw notFound('Usuario no encontrado.')
 
-  await assertCanManageTarget(actor, target)
+  await assertCanManageTarget(actor, target, context)
 
   target.isBlocked = false
   target.failedLoginAttempts = 0
@@ -284,10 +394,13 @@ export async function unblockUser(userId, actor, context = {}) {
 
   await recordAuditLog({
     actorId: actor.id,
+    actorRole: actor.role,
     targetUserId: target.id,
-    action: 'user_unblocked',
+    targetRole: target.role,
+    action: `${actor.role}_unblocked_${target.role}`,
     ip: context.ipAddress,
     userAgent: context.userAgent,
+    reason: payload?.reason ?? null,
     metadata: {},
   })
 
@@ -300,7 +413,7 @@ export async function updateUserRole(userId, payload, actor, context = {}) {
   const target = await User.findById(userId)
   if (!target || target.deletedAt) throw notFound('Usuario no encontrado.')
 
-  await assertCanManageTarget(actor, target)
+  await assertCanManageTarget(actor, target, context)
   if (!canAssignRole(actor.role, payload.role)) {
     throw forbidden('No puedes cambiar el rol de ese usuario.')
   }
@@ -309,8 +422,10 @@ export async function updateUserRole(userId, payload, actor, context = {}) {
     throw forbidden('No puedes cambiar tu propio rol.')
   }
 
-  await assertNotLastActiveSuperadmin(target, { nextRole: payload.role })
+  await assertMultipleActiveOwnersForCrossOwnerAction(actor, target)
+  await assertNotLastActiveInRole(target, { nextRole: payload.role })
 
+  const previousRole = target.role
   target.role = payload.role
   target.updatedBy = actor.id
   await target.save()
@@ -318,12 +433,17 @@ export async function updateUserRole(userId, payload, actor, context = {}) {
 
   await recordAuditLog({
     actorId: actor.id,
+    actorRole: actor.role,
     targetUserId: target.id,
+    targetRole: target.role,
     action: 'role_changed',
     ip: context.ipAddress,
     userAgent: context.userAgent,
+    reason: payload.reason ?? null,
     metadata: {
+      previousRole,
       role: target.role,
+      sessionsInvalidated: true,
     },
   })
 
@@ -334,12 +454,13 @@ export async function deleteUser(userId, actor, context = {}) {
   const target = await User.findById(userId)
   if (!target || target.deletedAt) throw notFound('Usuario no encontrado.')
 
-  await assertCanManageTarget(actor, target)
+  await assertCanManageTarget(actor, target, context)
   if (actor.id === target.id) {
     throw forbidden('No puedes eliminar tu propia cuenta.')
   }
 
-  await assertNotLastActiveSuperadmin(target, { nextDeletedAt: new Date(), nextIsActive: false })
+  await assertMultipleActiveOwnersForCrossOwnerAction(actor, target)
+  await assertNotLastActiveInRole(target, { nextDeletedAt: new Date(), nextIsActive: false })
 
   target.isActive = false
   target.isBlocked = true
@@ -351,11 +472,13 @@ export async function deleteUser(userId, actor, context = {}) {
 
   await recordAuditLog({
     actorId: actor.id,
+    actorRole: actor.role,
     targetUserId: target.id,
+    targetRole: target.role,
     action: 'user_deleted',
     ip: context.ipAddress,
     userAgent: context.userAgent,
-    metadata: {},
+    metadata: { sessionsInvalidated: true },
   })
 
   return target.toSafeJSON()

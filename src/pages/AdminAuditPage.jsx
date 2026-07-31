@@ -33,7 +33,7 @@ export default function AdminAuditPage() {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    if (!sessionState.token || !sessionState.isSuperadmin) return
+    if (!sessionState.token || !sessionState.canManageAdminUsers) return
 
     let ignore = false
 
@@ -66,14 +66,14 @@ export default function AdminAuditPage() {
     return () => {
       ignore = true
     }
-  }, [deferredSearch, filters.action, filters.page, sessionState.isSuperadmin, sessionState.token])
+  }, [deferredSearch, filters.action, filters.page, sessionState.canManageAdminUsers, sessionState.token])
 
   return (
     <AdminPageShell
       title="Auditoría administrativa"
       description="Historial de accesos, bloqueos, reseteos, cambios de contraseña y acciones sensibles del panel."
       sessionState={sessionState}
-      requireSuperadmin
+      allowedRoles={['owner', 'superadmin']}
     >
       <section className="rounded-[32px] bg-white p-6 shadow-sm space-y-5">
         <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_260px]">
@@ -116,9 +116,16 @@ export default function AdminAuditPage() {
                   </h2>
                   <p className="font-body text-sm text-[#666] mt-2 leading-relaxed">
                     Actor: {log.actor ? `${log.actor.name} (@${log.actor.username})` : 'Sistema'}
+                    {log.actorRoleAtAction ? ` · rol: ${log.actorRoleAtAction}` : ''}
                     {' · '}
                     Objetivo: {log.targetUser ? `${log.targetUser.name} (@${log.targetUser.username})` : 'N/A'}
+                    {log.targetRoleAtAction ? ` · rol: ${log.targetRoleAtAction}` : ''}
                   </p>
+                  {log.reason ? (
+                    <p className="font-body text-sm text-[#0A0A0A] mt-2">
+                      Motivo: <span className="text-[#666]">{log.reason}</span>
+                    </p>
+                  ) : null}
                 </div>
 
                 <div className="font-body text-xs text-[#8A8A8A] text-left lg:text-right">

@@ -20,12 +20,12 @@ function getActorContext(req) {
 }
 
 export const index = asyncHandler(async (req, res) => {
-  const response = await listUsers(req.validated.query)
+  const response = await listUsers(req.validated.query, req.auth.user)
   res.json(response)
 })
 
 export const show = asyncHandler(async (req, res) => {
-  const user = await getUserById(req.validated.params.id, req.auth.user)
+  const user = await getUserById(req.validated.params.id, req.auth.user, getActorContext(req))
   res.json({ user })
 })
 
@@ -70,7 +70,7 @@ export const updateRole = asyncHandler(async (req, res) => {
 })
 
 export const block = asyncHandler(async (req, res) => {
-  const user = await blockUser(req.validated.params.id, req.auth.user, getActorContext(req))
+  const user = await blockUser(req.validated.params.id, req.validated.body, req.auth.user, getActorContext(req))
   res.json({
     message: 'Usuario bloqueado correctamente.',
     user,
@@ -78,7 +78,7 @@ export const block = asyncHandler(async (req, res) => {
 })
 
 export const unblock = asyncHandler(async (req, res) => {
-  const user = await unblockUser(req.validated.params.id, req.auth.user, getActorContext(req))
+  const user = await unblockUser(req.validated.params.id, req.validated.body, req.auth.user, getActorContext(req))
   res.json({
     message: 'Usuario desbloqueado correctamente.',
     user,

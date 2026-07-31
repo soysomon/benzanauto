@@ -9,6 +9,7 @@ import {
   updateUserPasswordBodySchema,
   updateUserRoleBodySchema,
   updateUserStatusBodySchema,
+  userActionReasonBodySchema,
   userIdParamsSchema,
   userListQuerySchema,
 } from '../../validators/user.validators.js'
@@ -25,8 +26,8 @@ router.post('/', validateRequest({ body: createUserBodySchema }), userController
 router.patch('/:id', validateRequest({ params: userIdParamsSchema, body: updateUserBodySchema }), userController.update)
 router.patch('/:id/status', validateRequest({ params: userIdParamsSchema, body: updateUserStatusBodySchema }), userController.updateStatus)
 router.patch('/:id/password', validateRequest({ params: userIdParamsSchema, body: updateUserPasswordBodySchema }), userController.updatePassword)
-router.patch('/:id/block', validateRequest({ params: userIdParamsSchema }), userController.block)
-router.patch('/:id/unblock', validateRequest({ params: userIdParamsSchema }), userController.unblock)
+router.patch('/:id/block', validateRequest({ params: userIdParamsSchema, body: userActionReasonBodySchema }), userController.block)
+router.patch('/:id/unblock', validateRequest({ params: userIdParamsSchema, body: userActionReasonBodySchema }), userController.unblock)
 router.patch('/:id/role', validateRequest({ params: userIdParamsSchema, body: updateUserRoleBodySchema }), userController.updateRole)
 router.delete('/:id', validateRequest({ params: userIdParamsSchema }), userController.destroy)
 
