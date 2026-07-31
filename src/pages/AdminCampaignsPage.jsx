@@ -3,6 +3,7 @@ import AdminPageShell from '../components/admin/AdminPageShell'
 import StatePanel from '../components/ui/StatePanel'
 import FloatingToast from '../components/ui/FloatingToast'
 import { useAdminPageSession } from '../hooks/useAdminPageSession'
+import { canAccessCampaigns } from '../../shared/roles.js'
 import {
   createAdminCampaign,
   deleteAdminCampaignImage,
@@ -36,10 +37,6 @@ const DEVICE_OPTIONS = [
   { value: 'mobile', label: 'Mobile' },
 ]
 const HOMEPAGE_ROUTE = '/'
-
-function roleCanManageCampaigns(role) {
-  return ['owner', 'superadmin', 'admin', 'editor'].includes(role)
-}
 
 function createCampaignForm() {
   return {
@@ -207,7 +204,7 @@ export default function AdminCampaignsPage() {
   }, [queuedImagePreview])
 
   useEffect(() => {
-    if (!sessionState.token || !roleCanManageCampaigns(sessionState.user?.role)) return
+    if (!sessionState.token || !canAccessCampaigns(sessionState.user?.role)) return
 
     let ignore = false
 
@@ -435,7 +432,7 @@ export default function AdminCampaignsPage() {
     }
   }
 
-  if (!sessionState.loading && !roleCanManageCampaigns(sessionState.user?.role)) {
+  if (!sessionState.loading && !canAccessCampaigns(sessionState.user?.role)) {
     return (
       <AdminPageShell
         title="Campañas"

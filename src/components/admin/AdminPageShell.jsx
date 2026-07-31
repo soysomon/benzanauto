@@ -1,14 +1,15 @@
 import { NavLink } from 'react-router-dom'
 import { prefetchRoute } from '../../lib/routeModules'
+import { canAccessAdminUsers, canAccessAuditLog, canAccessCampaigns } from '../../../shared/roles.js'
 import AdminViewTransition from './AdminViewTransition'
 import StatePanel from '../ui/StatePanel'
 
 const NAV_LINKS = [
-  { to: '/admin', label: 'Dashboard' },
-  { to: '/admin/campaigns', label: 'Campañas', roles: ['owner', 'superadmin', 'admin', 'editor'] },
-  { to: '/admin/users', label: 'Usuarios', roles: ['owner', 'superadmin'] },
-  { to: '/admin/audit', label: 'Auditoría', roles: ['owner', 'superadmin'] },
-  { to: '/admin/security', label: 'Seguridad' },
+  { to: '/admin', label: 'Dashboard', isVisible: () => true },
+  { to: '/admin/campaigns', label: 'Campañas', isVisible: canAccessCampaigns },
+  { to: '/admin/users', label: 'Usuarios', isVisible: canAccessAdminUsers },
+  { to: '/admin/audit', label: 'Auditoría', isVisible: canAccessAuditLog },
+  { to: '/admin/security', label: 'Seguridad', isVisible: () => true },
 ]
 
 function AdminNavLink({ to, label }) {
@@ -105,7 +106,7 @@ export default function AdminPageShell({
 
         <div className="mx-auto max-w-7xl px-6 pb-4 flex flex-wrap gap-2">
           {NAV_LINKS
-            .filter((item) => !item.roles || item.roles.includes(user.role))
+            .filter((item) => item.isVisible(user))
             .map((item) => <AdminNavLink key={item.to} {...item} />)}
         </div>
       </header>

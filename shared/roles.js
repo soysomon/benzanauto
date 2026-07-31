@@ -24,6 +24,25 @@ export function isAdmin(user) {
   return (user?.role ?? user) === 'admin'
 }
 
+// Secciones administrativas del panel: quién puede VER cada una en la navegación.
+// Fuente única — cualquier link/ruta protegida del panel debe derivar de estas listas,
+// nunca de un check manual tipo `role === 'superadmin'` repetido en cada página.
+export const ADMIN_USER_MANAGEMENT_ROLES = ['owner', 'superadmin']
+export const AUDIT_LOG_ROLES = ['owner', 'superadmin']
+export const CAMPAIGN_MANAGEMENT_ROLES = ['owner', 'superadmin', 'admin', 'editor']
+
+export function canAccessAdminUsers(user) {
+  return ADMIN_USER_MANAGEMENT_ROLES.includes(user?.role ?? user)
+}
+
+export function canAccessAuditLog(user) {
+  return AUDIT_LOG_ROLES.includes(user?.role ?? user)
+}
+
+export function canAccessCampaigns(user) {
+  return CAMPAIGN_MANAGEMENT_ROLES.includes(user?.role ?? user)
+}
+
 export function canAssignRole(actorRole, targetRole) {
   if (!ROLES.includes(targetRole)) return false
   if (targetRole === 'owner' || targetRole === 'superadmin') return actorRole === 'owner'

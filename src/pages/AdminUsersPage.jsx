@@ -2,7 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import AdminPageShell from '../components/admin/AdminPageShell'
 import FloatingToast from '../components/ui/FloatingToast'
 import { useAdminPageSession } from '../hooks/useAdminPageSession'
-import { ROLES, ROLE_LABELS, canAssignRole, canManageUser } from '../../shared/roles.js'
+import { ADMIN_USER_MANAGEMENT_ROLES, ROLES, ROLE_LABELS, canAssignRole, canManageUser } from '../../shared/roles.js'
 import {
   blockAdminUser,
   createAdminUser,
@@ -366,7 +366,7 @@ export default function AdminUsersPage() {
       title="Gestión de usuarios"
       description="Alta, edición, bloqueo y control de accesos para cuentas administrativas del panel."
       sessionState={sessionState}
-      allowedRoles={['owner', 'superadmin']}
+      allowedRoles={ADMIN_USER_MANAGEMENT_ROLES}
       actions={(
         <button
           type="button"

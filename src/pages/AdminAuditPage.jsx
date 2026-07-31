@@ -1,6 +1,7 @@
 import { useDeferredValue, useEffect, useState } from 'react'
 import AdminPageShell from '../components/admin/AdminPageShell'
 import { useAdminPageSession } from '../hooks/useAdminPageSession'
+import { AUDIT_LOG_ROLES } from '../../shared/roles.js'
 import { listAdminAuditLogs } from '../lib/adminApi'
 
 function formatDate(value) {
@@ -73,7 +74,7 @@ export default function AdminAuditPage() {
       title="Auditoría administrativa"
       description="Historial de accesos, bloqueos, reseteos, cambios de contraseña y acciones sensibles del panel."
       sessionState={sessionState}
-      allowedRoles={['owner', 'superadmin']}
+      allowedRoles={AUDIT_LOG_ROLES}
     >
       <section className="rounded-[32px] bg-white p-6 shadow-sm space-y-5">
         <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_260px]">

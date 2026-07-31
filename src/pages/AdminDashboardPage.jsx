@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { COMPANY } from '../../shared/company.js'
+import { canAccessAdminUsers, canAccessAuditLog } from '../../shared/roles.js'
 import AdminViewTransition from '../components/admin/AdminViewTransition'
 import FloatingToast from '../components/ui/FloatingToast'
 import StatePanel from '../components/ui/StatePanel'
@@ -1327,7 +1328,8 @@ export default function AdminDashboardPage() {
   }, [wizardOpen])
 
   const userRole = session?.user?.role ?? 'viewer'
-  const isSuperadmin = userRole === 'superadmin' || userRole === 'owner'
+  const canSeeUsersLink = canAccessAdminUsers(userRole)
+  const canSeeAuditLink = canAccessAuditLog(userRole)
   const canManageVehicles = roleCanManageVehicles(userRole)
   const canDeleteVehicles = roleCanDeleteVehicles(userRole)
   const currentStep = WIZARD_STEPS[wizardStepIndex]
@@ -2256,27 +2258,27 @@ export default function AdminDashboardPage() {
               >
                 Seguridad de la cuenta
               </Link>
-              {isSuperadmin ? (
-                <>
-                  <Link
-                    to="/admin/users"
-                    viewTransition
-                    onMouseEnter={() => warmAdminRoute('/admin/users')}
-                    onFocus={() => warmAdminRoute('/admin/users')}
-                    className="rounded-full border border-black/10 px-4 py-2 font-body text-sm text-[#0A0A0A] hover:bg-[#0A0A0A] hover:text-white transition-colors"
-                  >
-                    Gestionar usuarios
-                  </Link>
-                  <Link
-                    to="/admin/audit"
-                    viewTransition
-                    onMouseEnter={() => warmAdminRoute('/admin/audit')}
-                    onFocus={() => warmAdminRoute('/admin/audit')}
-                    className="rounded-full border border-black/10 px-4 py-2 font-body text-sm text-[#0A0A0A] hover:bg-[#0A0A0A] hover:text-white transition-colors"
-                  >
-                    Ver auditoría
-                  </Link>
-                </>
+              {canSeeUsersLink ? (
+                <Link
+                  to="/admin/users"
+                  viewTransition
+                  onMouseEnter={() => warmAdminRoute('/admin/users')}
+                  onFocus={() => warmAdminRoute('/admin/users')}
+                  className="rounded-full border border-black/10 px-4 py-2 font-body text-sm text-[#0A0A0A] hover:bg-[#0A0A0A] hover:text-white transition-colors"
+                >
+                  Gestionar usuarios
+                </Link>
+              ) : null}
+              {canSeeAuditLink ? (
+                <Link
+                  to="/admin/audit"
+                  viewTransition
+                  onMouseEnter={() => warmAdminRoute('/admin/audit')}
+                  onFocus={() => warmAdminRoute('/admin/audit')}
+                  className="rounded-full border border-black/10 px-4 py-2 font-body text-sm text-[#0A0A0A] hover:bg-[#0A0A0A] hover:text-white transition-colors"
+                >
+                  Ver auditoría
+                </Link>
               ) : null}
             </div>
             {session.user.mustChangePassword ? (
