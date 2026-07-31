@@ -572,19 +572,6 @@ export default function Navbar() {
             </svg>
           </span>
 
-          <Link
-            to="/admin-login"
-            aria-label="Ir al acceso administrativo"
-            onMouseEnter={() => warmRoute('/admin-login')}
-            onFocus={() => warmRoute('/admin-login')}
-            className="flex h-10 w-10 items-center justify-center rounded-full text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-950"
-          >
-            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="8" r="4" strokeWidth="1.5" />
-              <path d="M4 20c2-4 14-4 16 0" strokeWidth="1.5" />
-            </svg>
-          </Link>
-
           <button
             type="button"
             aria-label={mobileMenuOpen ? 'Cerrar menú principal' : 'Abrir menú principal'}
