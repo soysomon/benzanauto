@@ -34,7 +34,7 @@ export default function Footer() {
           <div className="lg:col-span-2">
             <Link to="/" className="inline-flex mb-6 group">
               <img
-                src="/images/logo benzan.png"
+                src="/logo-benzan-auto-white.png"
                 alt="Benzan Auto Import"
                 className="h-16 w-auto object-contain transition-opacity duration-200 group-hover:opacity-70"
               />

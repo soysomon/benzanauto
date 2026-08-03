@@ -505,7 +505,7 @@ export default function Navbar() {
           onMouseEnter={() => warmRoute('/')}
           onFocus={() => warmRoute('/')}
         >
-          <img src="/images/logo benzan.png" alt="Benzan Auto Import" className="h-14 w-auto object-contain" />
+          <img src="/logo-benzan-auto2.png" alt="Benzan Auto Import" className="h-14 w-auto object-contain" />
         </Link>
 
         <ul className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 md:flex">

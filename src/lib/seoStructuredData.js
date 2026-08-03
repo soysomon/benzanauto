@@ -9,7 +9,7 @@ export function buildOrganizationStructuredData() {
     '@type': 'AutoDealer',
     name: getSiteName(),
     url: siteUrl,
-    logo: buildAbsoluteUrl('/images/Logo-Benzan-2.png'),
+    logo: buildAbsoluteUrl('/logo-benzan-auto2.png'),
     image: buildAbsoluteUrl('/images/banner-desktop.webp'),
     email: COMPANY.email,
     telephone: COMPANY.phoneHref,
