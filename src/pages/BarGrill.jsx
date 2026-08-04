@@ -477,19 +477,19 @@ export default function BarGrill() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             {[
               { category: 'Parrilla', items: [
-                { name: 'Churrasco Premium', desc: 'Corte de lomo fino a la brasa, chimichurri artesanal, papas rústicas', price: '$28' },
-                { name: 'Costillas BBQ',     desc: 'Costillas de cerdo glaseadas lentamente, ensalada de col',             price: '$24' },
-                { name: 'Tabla de Carnes',   desc: 'Selección de 3 cortes para compartir, vegetales a la parrilla',       price: '$52' },
+                { name: 'Churrasco Premium', desc: 'Corte de lomo fino a la brasa, chimichurri artesanal, papas rústicas' },
+                { name: 'Costillas BBQ',     desc: 'Costillas de cerdo glaseadas lentamente, ensalada de col' },
+                { name: 'Tabla de Carnes',   desc: 'Selección de 3 cortes para compartir, vegetales a la parrilla' },
               ]},
               { category: 'Coctelería', items: [
-                { name: 'Mojito Benzan',      desc: 'Ron blanco, menta fresca, lima, soda, un toque de pimienta rosa',    price: '$12' },
-                { name: 'Old Fashioned',      desc: 'Whisky bourbon, azúcar morena, bitters Angostura, piel de naranja',  price: '$14' },
-                { name: 'Paloma Dominicana',  desc: 'Tequila, jugo de toronja natural, sal de guayabita',                 price: '$13' },
+                { name: 'Mojito Benzan',      desc: 'Ron blanco, menta fresca, lima, soda, un toque de pimienta rosa' },
+                { name: 'Old Fashioned',      desc: 'Whisky bourbon, azúcar morena, bitters Angostura, piel de naranja' },
+                { name: 'Paloma Dominicana',  desc: 'Tequila, jugo de toronja natural, sal de guayabita' },
               ]},
               { category: 'Café & Postres', items: [
-                { name: 'Café Origen RD',    desc: 'Granos de las montañas del Cibao, preparación en V60',               price: '$5'  },
-                { name: 'Flan de Coco',      desc: 'Flan artesanal con crema de coco tostado y caramelo oscuro',         price: '$8'  },
-                { name: 'Espresso Martini',  desc: 'Vodka, espresso, licor de café, espuma de vainilla',                 price: '$14' },
+                { name: 'Café Origen RD',    desc: 'Granos de las montañas del Cibao, preparación en V60' },
+                { name: 'Flan de Coco',      desc: 'Flan artesanal con crema de coco tostado y caramelo oscuro' },
+                { name: 'Espresso Martini',  desc: 'Vodka, espresso, licor de café, espuma de vainilla' },
               ]},
             ].map((s, si) => (
               <motion.div key={s.category} {...fade(si * 0.1)}>
@@ -497,12 +497,9 @@ export default function BarGrill() {
                 <ul className="space-y-5">
                   {s.items.map(item => (
                     <li key={item.name}>
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="flex-1">
-                          <p className="font-body text-neutral-900 text-sm font-medium mb-1">{item.name}</p>
-                          <p className="font-body text-neutral-500 text-xs leading-relaxed">{item.desc}</p>
-                        </div>
-                        <span className="font-heading text-b-red font-700 text-sm flex-shrink-0">{item.price}</span>
+                      <div>
+                        <p className="font-body text-neutral-900 text-sm font-medium mb-1">{item.name}</p>
+                        <p className="font-body text-neutral-500 text-xs leading-relaxed">{item.desc}</p>
                       </div>
                     </li>
                   ))}
@@ -510,7 +507,7 @@ export default function BarGrill() {
               </motion.div>
             ))}
           </div>
-          <p className="font-body text-neutral-400 text-xs mt-10 text-center opacity-60">Menú completo disponible en el local. Precios en USD.</p>
+          <p className="font-body text-neutral-400 text-xs mt-10 text-center opacity-60">Menú completo disponible en el local.</p>
         </div>
       </section>
 

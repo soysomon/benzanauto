@@ -14,6 +14,7 @@ const SLIDES = [
     ctaLink: '/taller',
     image: '/images/benzan.webp',
     video: null,
+    darkOverlay: true,
   },
   {
     id: 'bar',
@@ -28,14 +29,15 @@ const SLIDES = [
   },
   {
     id: 'gasolina',
-    category: 'Estacion de Servicio',
+    category: 'Estación de Servicio',
     title: 'Texaco Benzan',
-    subtitle: 'Estacion certificada · Abierta 24 / 7',
-    features: ['Gasolina regular y premium', 'Diesel y GLP disponibles', 'Tienda de conveniencia'],
+    subtitle: 'Estación certificada · Abierta 24 / 7',
+    features: ['Gasolina regular y premium', 'Diésel', 'Food Shop', 'Terraza'],
     cta: 'Mas informacion',
     ctaLink: '/bomba-gasolina',
-    image: '/images/banner-desktop.webp',
-    video: '/videos/texaco.mp4',
+    image: '/images/texaco-benzan/texaco-benzan-card.webp',
+    imagePosition: '50% 55%',
+    video: null,
   },
 ]
 
@@ -81,16 +83,19 @@ function ServiceCard({ slide, warmRoute }) {
       ) : (
         <img
           src={slide.image}
-          alt={slide.title}
+          alt={`${slide.category} — ${slide.title}`}
           loading="lazy"
           decoding="async"
           draggable={false}
+          style={slide.imagePosition ? { objectPosition: slide.imagePosition } : undefined}
           className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03] group-focus-visible:scale-[1.03]"
         />
       )}
 
       <div className="pointer-events-none absolute inset-0 bg-black/24" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/88 via-black/50 to-black/20" />
+      {/* Overlay extra para imágenes más brillantes (ej. Servicio Toyota) — mejora el contraste del texto */}
+      {slide.darkOverlay ? <div className="pointer-events-none absolute inset-0 bg-black/30" /> : null}
 
       <div className="relative flex h-full flex-col justify-between p-6 sm:p-7 lg:p-8">
         <div className="max-w-[26rem]">

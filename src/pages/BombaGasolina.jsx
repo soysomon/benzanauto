@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import { COMPANY, buildMapsEmbedUrl, buildMapsUrl } from '../../shared/company.js'
@@ -14,14 +14,6 @@ function useInstagramEmbed() {
     document.body.appendChild(s)
   }, [])
 }
-
-/* ── Precio display ── */
-const PRECIOS = [
-  { tipo: 'Premium',  precio: '293.60', tag: 'RD$/gl' },
-  { tipo: 'Regular',  precio: '274.50', tag: 'RD$/gl' },
-  { tipo: 'Gasoil',   precio: '221.40', tag: 'RD$/gl' },
-  { tipo: 'GLP',      precio: '147.60', tag: 'RD$/gl' },
-]
 
 /* ── Shared components ── */
 function SectionLabel({ text }) {
@@ -43,9 +35,7 @@ function OutlineBtn({ href, to, children, white }) {
 
 export default function BombaGasolina() {
   useInstagramEmbed()
-  const [videoPaused, setVideoPaused] = useState(false)
-  const [activeTab, setActiveTab]     = useState(0)
-  const iframeRef = useRef(null)
+  const [activeTab, setActiveTab] = useState(0)
 
   const tabs = [
     { label: 'Llega',     desc: 'Ubica la estación Texaco Benzan en Google Maps y sigue las indicaciones. Estamos en el corazón de San Juan de la Maguana.' },
@@ -54,39 +44,22 @@ export default function BombaGasolina() {
     { label: 'Continúa',  desc: 'Paga con efectivo o tarjeta y sigue tu camino. Rápido, confiable y al mejor precio de la región.' },
   ]
 
-  const toggleHeroVideo = () => {
-    const iframeWindow = iframeRef.current?.contentWindow
-    if (!iframeWindow) return
-
-    iframeWindow.postMessage(JSON.stringify({
-      event: 'command',
-      func: videoPaused ? 'playVideo' : 'pauseVideo',
-      args: [],
-    }), 'https://www.youtube.com')
-
-    setVideoPaused((value) => !value)
-  }
-
   return (
     <>
       {/* ════════════════════════════════════════════════
-          1. HERO — video full-bleed + stats abajo
+          1. HERO — imagen full-bleed + stats abajo
       ════════════════════════════════════════════════ */}
       <section className="relative w-full overflow-hidden bg-black" style={{ height: '100svh', minHeight: 560 }}>
-        {/* YouTube video background */}
-        <div className="absolute inset-0 w-full h-full">
-          <iframe
-            ref={iframeRef}
-            src={`https://www.youtube.com/embed/MaBle2h06Xg?autoplay=1&mute=1&loop=1&playlist=MaBle2h06Xg&controls=0&showinfo=0&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`}
-            className="absolute w-full h-full border-0 scale-110"
-            style={{ pointerEvents: 'none' }}
-            allow="autoplay; encrypted-media"
-            allowFullScreen
-            title="Texaco"
-          />
-        </div>
+        {/* Imagen de fondo */}
+        <img
+          src="/images/texaco-benzan/texaco-benzan-hero.webp"
+          alt="Vista aérea de la estación Texaco Benzan en San Juan de la Maguana"
+          className="absolute inset-0 h-full w-full object-cover"
+          style={{ objectPosition: '50% 58%' }}
+          fetchpriority="high"
+        />
         {/* Overlay oscuro */}
-        <div className="absolute inset-0 bg-black/15" />
+        <div className="absolute inset-0 bg-black/35" />
 
         {/* Título — parte superior centrada */}
         <motion.div
@@ -96,8 +69,8 @@ export default function BombaGasolina() {
           className="absolute top-[120px] left-0 right-0 flex flex-col items-center gap-5"
         >
           <img
-            src="/images/Texaco_logo.svg.png"
-            alt="Texaco"
+            src="/images/texaco-benzan/texaco-benzan-logo-blanco.webp"
+            alt="Texaco Benzan"
             className="h-14 w-auto object-contain"
           />
           <h1
@@ -128,17 +101,6 @@ export default function BombaGasolina() {
             ))}
           </div>
         </motion.div>
-
-        {/* Pause button — igual a Tesla */}
-        <button
-          onClick={toggleHeroVideo}
-          className="absolute bottom-5 left-5 w-8 h-8 border border-white/50 flex items-center justify-center text-white hover:bg-white/10 transition"
-        >
-          {videoPaused
-            ? <svg className="w-3 h-3 fill-white" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-            : <svg className="w-3 h-3 fill-white" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
-          }
-        </button>
       </section>
 
       {/* ════════════════════════════════════════════════
@@ -204,28 +166,18 @@ export default function BombaGasolina() {
       </section>
 
       {/* ════════════════════════════════════════════════
-          5. SPLIT — imagen izq con stats, texto derecha
+          5. SPLIT — imagen izq, texto derecha
       ════════════════════════════════════════════════ */}
       <section className="grid grid-cols-1 lg:grid-cols-[3fr_2fr]">
-        {/* Imagen izquierda — Instagram post 2 */}
+        {/* Imagen izquierda */}
         <div className="relative bg-[#0d0d0d] overflow-hidden" style={{ minHeight: 480 }}>
-          <div className="absolute inset-0 flex items-stretch">
-            <blockquote
-              className="instagram-media w-full"
-              data-instgrm-permalink="https://www.instagram.com/p/DRzV0xJDGYr/"
-              data-instgrm-version="14"
-              style={{ background: 'transparent', border: 'none', margin: 0, minWidth: '100%', width: '100%' }}
-            />
-          </div>
-          {/* Stats sobre la imagen — igual a Tesla */}
-          <div className="absolute bottom-0 left-0 right-0 p-8 bg-gradient-to-t from-black/80 to-transparent flex gap-10">
-            {PRECIOS.slice(0, 3).map(p => (
-              <div key={p.tipo}>
-                <p className="font-heading font-700 text-white text-2xl leading-none">{p.precio}</p>
-                <p className="font-body text-white/50 text-xs mt-1">{p.tipo} · {p.tag}</p>
-              </div>
-            ))}
-          </div>
+          <img
+            src="/images/texaco-benzan/texaco-benzan-precios.webp"
+            alt="Área de despacho de combustible de la estación Texaco Benzan"
+            className="absolute inset-0 h-full w-full object-cover"
+            style={{ objectPosition: '50% 55%' }}
+            loading="lazy"
+          />
         </div>
 
         {/* Texto derecha */}
@@ -283,44 +235,6 @@ export default function BombaGasolina() {
             data-instgrm-version="14"
             style={{ background: 'transparent', border: 'none', margin: 0, minWidth: '100%', width: '100%' }}
           />
-        </div>
-      </section>
-
-      {/* ════════════════════════════════════════════════
-          8. AHORROS — fondo blanco, 2 col, botón outline
-      ════════════════════════════════════════════════ */}
-      <section className="bg-white py-20 lg:py-24 border-t border-neutral-100">
-        <div className="container-pad">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-24">
-            <div>
-              <SectionLabel text="Precios de hoy" />
-              <h2 className="font-heading font-800 text-neutral-900 leading-tight tracking-tight mb-6" style={{ fontSize: 'clamp(24px,3vw,38px)' }}>
-                Precios claros,<br />sin sorpresas
-              </h2>
-              {/* Tabla de precios */}
-              <div className="mt-6 space-y-0">
-                {PRECIOS.map((p, i) => (
-                  <div key={p.tipo} className="flex items-center justify-between py-4 border-b border-neutral-100">
-                    <span className="font-body text-sm text-neutral-500">{p.tipo}</span>
-                    <span className="font-heading font-700 text-neutral-900 text-lg">RD$ {p.precio} <span className="font-body font-400 text-xs text-neutral-400">/ gl</span></span>
-                  </div>
-                ))}
-                <p className="font-body text-[10px] text-neutral-300 pt-3">
-                  * Precios referenciales sujetos a resolución del MEPYD.
-                </p>
-              </div>
-              <div className="mt-8">
-                <OutlineBtn href="https://www.instagram.com/texacobenzan/">
-                  Ver en Instagram
-                </OutlineBtn>
-              </div>
-            </div>
-            <div className="self-center">
-              <p className="font-body text-neutral-500 text-base leading-relaxed">
-                La estación Texaco Benzan opera bajo los lineamientos de precios oficiales del Ministerio de Energía y Minas de la República Dominicana. Nuestro compromiso es la transparencia absoluta con cada cliente.
-              </p>
-            </div>
-          </div>
         </div>
       </section>
 
