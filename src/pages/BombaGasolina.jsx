@@ -61,24 +61,22 @@ export default function BombaGasolina() {
         {/* Overlay oscuro */}
         <div className="absolute inset-0 bg-black/35" />
 
-        {/* Título — parte superior centrada */}
+        {/* Título accesible — el logo ya comunica la marca visualmente */}
+        <h1 className="sr-only">Texaco Benzan</h1>
+
+        {/* Logo — centrado, gran formato */}
         <motion.div
           initial={{ opacity: 0, y: -16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.4, duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-          className="absolute top-[120px] left-0 right-0 flex flex-col items-center gap-5"
+          className="absolute inset-0 flex items-center justify-center px-6 pb-20"
         >
           <img
             src="/images/texaco-benzan/texaco-benzan-logo-blanco.webp"
             alt="Texaco Benzan"
-            className="h-14 w-auto object-contain"
+            className="h-auto object-contain"
+            style={{ width: 'clamp(260px, 50vw, 820px)' }}
           />
-          <h1
-            className="font-heading font-800 text-white text-center leading-none tracking-tight"
-            style={{ fontSize: 'clamp(28px, 4vw, 52px)' }}
-          >
-            Texaco Benzan
-          </h1>
         </motion.div>
 
         {/* Stats fila — igual a Tesla */}
@@ -239,20 +237,29 @@ export default function BombaGasolina() {
       </section>
 
       {/* ════════════════════════════════════════════════
-          9. CLOSING — imagen dark full-bleed + CTA centro
-             (igual a Tesla: "Albergar un Supercharger")
+          9. CLOSING — collage de fotos + CTA centro
       ════════════════════════════════════════════════ */}
       <section className="relative w-full bg-black overflow-hidden flex flex-col" style={{ minHeight: 'clamp(520px, 80vh, 900px)' }}>
-        {/* Video de fondo */}
-        <div className="absolute inset-0">
-          <iframe
-            src="https://www.youtube.com/embed/mFE9DwnA6j8?autoplay=1&mute=1&loop=1&playlist=mFE9DwnA6j8&controls=0&showinfo=0&rel=0&modestbranding=1&playsinline=1&start=10"
-            className="absolute w-full h-full border-0 scale-110"
-            style={{ pointerEvents: 'none' }}
-            allow="autoplay; encrypted-media"
-            allowFullScreen
-            title="Texaco fondo"
-          />
+        {/* Collage de fondo */}
+        <div className="absolute inset-0 grid grid-cols-3 grid-rows-2 gap-0.5">
+          {[
+            { src: '/images/texaco-benzan/texaco-benzan-hero.webp', alt: 'Vista aérea de la estación Texaco Benzan' },
+            { src: '/images/texaco-benzan/texaco-benzan-servicio2.webp', alt: 'Técnico Texaco Benzan revisando el motor de un vehículo' },
+            { src: '/images/texaco-benzan/texaco-benzan-precios.webp', alt: 'Área de despacho de combustible de Texaco Benzan' },
+            { src: '/images/texaco-benzan/texaco-benzan-servicio1.webp', alt: 'Técnico Texaco Benzan realizando servicio técnico' },
+            { src: '/images/texaco-benzan/texaco-benzan-surtidor.webp', alt: 'Surtidor de combustible Texaco con servicio completo' },
+            { src: '/images/texaco-benzan/texaco-benzan-card.webp', alt: 'Estación Texaco Benzan vista aérea' },
+          ].map((img) => (
+            <div key={img.src} className="relative overflow-hidden">
+              <img
+                src={img.src}
+                alt={img.alt}
+                loading="lazy"
+                className="absolute inset-0 h-full w-full object-cover"
+                style={{ objectPosition: '50% 40%' }}
+              />
+            </div>
+          ))}
         </div>
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/20" />
 
