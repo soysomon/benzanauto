@@ -36,7 +36,7 @@ export function mapImportedVehicle(imported) {
   const rawDescription = imported.description.trim()
   const description = rawDescription.length >= 20
     ? rawDescription
-    : `${rawDescription ? `${rawDescription}. ` : ''}Vehículo importado de Supercarros. Pendiente de revisión administrativa.`
+    : `${rawDescription ? `${rawDescription}. ` : ''}Vehículo pendiente de revisión administrativa.`
   return {
     externalSource: imported.source,
     externalId: imported.externalId,
@@ -57,7 +57,7 @@ export function mapImportedVehicle(imported) {
     location: 'Benzan Auto Import',
     description,
     features: imported.features,
-    specs: { ...attributes, sourceUrl: imported.sourceUrl, importedSource: 'Supercarros' },
+    specs: { ...attributes },
     status: 'draft',
   }
 }
