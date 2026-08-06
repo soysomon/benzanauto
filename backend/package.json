@@ -16,6 +16,7 @@
     "indexes:sync": "node src/scripts/sync-indexes.js --apply",
     "vehicle-cache:clear": "node src/scripts/clear-vehicle-template-cache.js",
     "vehicles:import:benzan": "node src/scripts/import-benzan-vehicles.js",
+    "vehicles:remove-import-description-urls": "node src/scripts/remove-imported-description-urls.js",
     "audit:prod": "npm audit --omit=dev",
     "verify": "npm run smoke && npm run audit:prod"
   },

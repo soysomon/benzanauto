@@ -36,7 +36,7 @@ export function mapImportedVehicle(imported) {
   const rawDescription = imported.description.trim()
   const description = rawDescription.length >= 20
     ? rawDescription
-    : `${rawDescription ? `${rawDescription}. ` : ''}Vehículo importado de Supercarros. Publicación externa: ${imported.sourceUrl}`
+    : `${rawDescription ? `${rawDescription}. ` : ''}Vehículo importado de Supercarros. Pendiente de revisión administrativa.`
   return {
     externalSource: imported.source,
     externalId: imported.externalId,
