@@ -1152,6 +1152,8 @@ export default function AdminDashboardPage() {
   const [vehicles, setVehicles] = useState([])
   const [vehiclesLoading, setVehiclesLoading] = useState(true)
   const [vehiclesError, setVehiclesError] = useState('')
+  const [vehiclePage, setVehiclePage] = useState(1)
+  const [vehiclesMeta, setVehiclesMeta] = useState({ page: 1, pages: 1, total: 0, limit: 50 })
 
   const [feedback, setFeedback] = useState('')
   const [feedbackActions, setFeedbackActions] = useState([])
@@ -1396,7 +1398,8 @@ export default function AdminDashboardPage() {
       setVehiclesError('')
 
       const params = {
-        limit: 60,
+        page: vehiclePage,
+        limit: 50,
         sort: 'recent',
         q: query || undefined,
       }
@@ -1408,9 +1411,11 @@ export default function AdminDashboardPage() {
 
       const response = await listAdminVehicles(token, params)
       setVehicles(response.data ?? [])
+      setVehiclesMeta(response.meta ?? { page: 1, pages: 1, total: 0, limit: 50 })
       return response
     } catch (loadError) {
       setVehicles([])
+      setVehiclesMeta({ page: 1, pages: 1, total: 0, limit: 50 })
       setVehiclesError(formatFriendlyError(loadError, 'No se pudo cargar el inventario.'))
       if (throwOnError) throw loadError
       return null
@@ -1427,7 +1432,7 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     if (!session?.user || sessionRefreshing) return
     void loadVehicles()
-  }, [query, session?.user, sessionRefreshing, viewFilter])
+  }, [query, session?.user, sessionRefreshing, vehiclePage, viewFilter])
 
   const refreshAll = async ({ throwOnError = false } = {}) => {
     await Promise.all([
@@ -2386,7 +2391,10 @@ export default function AdminDashboardPage() {
             <AdminInput
               type="search"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setVehiclePage(1)
+              }}
               placeholder="Buscar vehículo..."
               className="sm:w-64"
             />
@@ -2397,7 +2405,10 @@ export default function AdminDashboardPage() {
               <button
                 key={filter.id}
                 type="button"
-                onClick={() => setViewFilter(filter.id)}
+                onClick={() => {
+                  setViewFilter(filter.id)
+                  setVehiclePage(1)
+                }}
                 className={[
                   'rounded-full font-body px-4 py-2 text-sm transition-colors',
                   viewFilter === filter.id
@@ -2483,6 +2494,35 @@ export default function AdminDashboardPage() {
               >
                 {vehiclesError ? 'Reintentar' : 'Publicar vehículo'}
               </button>
+            </div>
+          )}
+
+          {!vehiclesLoading && !vehiclesError && vehiclesMeta.total > 0 && (
+            <div className="mt-10 flex flex-col gap-4 border-t border-black/5 pt-6 sm:flex-row sm:items-center sm:justify-between">
+              <p className="font-body text-sm text-[#777]">
+                Mostrando {vehicles.length} de {vehiclesMeta.total} vehículos · 50 por página
+              </p>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  disabled={vehiclesMeta.page <= 1}
+                  onClick={() => setVehiclePage((current) => Math.max(1, current - 1))}
+                  className="rounded-full border border-black/10 px-4 py-2 font-body text-sm text-[#0A0A0A] transition-colors hover:bg-[#F5F5F5] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Anterior
+                </button>
+                <span className="font-body text-sm text-[#777]">
+                  Página {vehiclesMeta.page} de {vehiclesMeta.pages}
+                </span>
+                <button
+                  type="button"
+                  disabled={vehiclesMeta.page >= vehiclesMeta.pages}
+                  onClick={() => setVehiclePage((current) => Math.min(vehiclesMeta.pages, current + 1))}
+                  className="rounded-full border border-black/10 px-4 py-2 font-body text-sm text-[#0A0A0A] transition-colors hover:bg-[#F5F5F5] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Siguiente
+                </button>
+              </div>
             </div>
           )}
           </div>
