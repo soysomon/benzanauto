@@ -844,7 +844,11 @@ function SmartSelect({ options, value, onChange, placeholder, error, disabled })
       >
         <input
           ref={inputRef}
-          value={open ? query : (selected?.label ?? '')}
+          // Los vehículos importados pueden traer una versión comercial más
+          // específica que el catálogo externo (p. ej. "X 5 XDRIVE 40i" vs
+          // "X5"). En edición se debe ver el valor persistido aunque no exista
+          // una coincidencia literal en las opciones sugeridas.
+          value={open ? query : (selected?.label ?? value ?? '')}
           onChange={(e) => { setQuery(e.target.value); setOpen(true) }}
           onFocus={() => setOpen(true)}
           onKeyDown={handleKeyDown}
