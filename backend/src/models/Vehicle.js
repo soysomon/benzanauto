@@ -66,6 +66,22 @@ const vehicleSchema = new mongoose.Schema({
     sparse: true,
     unique: true,
   },
+  // Identificador de una fuente externa. No se expone a los DTOs de edición del
+  // panel: es la clave estable que hace segura la sincronización.
+  externalSource: {
+    type: String,
+    trim: true,
+    maxlength: 40,
+    default: '',
+    immutable: true,
+  },
+  externalId: {
+    type: String,
+    trim: true,
+    maxlength: 80,
+    default: '',
+    immutable: true,
+  },
   title: {
     type: String,
     required: true,
@@ -258,6 +274,17 @@ vehicleSchema.index({
   description: 'text',
   features: 'text',
 })
+
+vehicleSchema.index(
+  { externalSource: 1, externalId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      externalSource: { $gt: '' },
+      externalId: { $gt: '' },
+    },
+  },
+)
 
 vehicleSchema.index({
   status: 1,
