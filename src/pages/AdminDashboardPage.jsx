@@ -2498,29 +2498,35 @@ export default function AdminDashboardPage() {
           )}
 
           {!vehiclesLoading && !vehiclesError && vehiclesMeta.total > 0 && (
-            <div className="mt-10 flex flex-col gap-4 border-t border-black/5 pt-6 sm:flex-row sm:items-center sm:justify-between">
-              <p className="font-body text-sm text-[#777]">
-                Mostrando {vehicles.length} de {vehiclesMeta.total} vehículos · 50 por página
-              </p>
-              <div className="flex items-center gap-3">
+            <div className="mt-10 flex flex-col gap-5 border-t border-black/5 pt-6 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="font-body text-[10px] uppercase tracking-[0.2em] text-[#B5B5B5]">Inventario</p>
+                <p className="mt-1 font-body text-sm font-medium text-[#444]">
+                  Mostrando {vehicles.length} de {vehiclesMeta.total} vehículos <span className="font-normal text-[#999]">· 50 por página</span>
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 sm:justify-end">
                 <button
                   type="button"
                   disabled={vehiclesMeta.page <= 1}
                   onClick={() => setVehiclePage((current) => Math.max(1, current - 1))}
-                  className="rounded-full border border-black/10 px-4 py-2 font-body text-sm text-[#0A0A0A] transition-colors hover:bg-[#F5F5F5] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex h-11 items-center gap-2 rounded-full bg-[#FCE8E9] px-5 font-body text-sm font-medium text-[#C81D25] transition-colors hover:bg-[#F7CED1] focus:outline-none focus:ring-2 focus:ring-[#E82127]/30 disabled:cursor-not-allowed disabled:bg-[#F5F5F5] disabled:text-[#B5B5B5]"
                 >
+                  <span aria-hidden="true">←</span>
                   Anterior
                 </button>
-                <span className="font-body text-sm text-[#777]">
-                  Página {vehiclesMeta.page} de {vehiclesMeta.pages}
-                </span>
+                <div className="min-w-[108px] text-center">
+                  <p className="font-body text-[10px] uppercase tracking-[0.18em] text-[#B5B5B5]">Página</p>
+                  <p className="mt-0.5 font-body text-sm font-medium text-[#333]">{vehiclesMeta.page} <span className="font-normal text-[#999]">de {vehiclesMeta.pages}</span></p>
+                </div>
                 <button
                   type="button"
                   disabled={vehiclesMeta.page >= vehiclesMeta.pages}
                   onClick={() => setVehiclePage((current) => Math.min(vehiclesMeta.pages, current + 1))}
-                  className="rounded-full border border-black/10 px-4 py-2 font-body text-sm text-[#0A0A0A] transition-colors hover:bg-[#F5F5F5] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex h-11 items-center gap-2 rounded-full bg-[#E82127] px-5 font-body text-sm font-medium text-white shadow-[0_8px_20px_rgba(232,33,39,0.18)] transition-all hover:-translate-y-px hover:bg-[#C81D25] hover:shadow-[0_10px_24px_rgba(232,33,39,0.26)] focus:outline-none focus:ring-2 focus:ring-[#E82127]/30 disabled:cursor-not-allowed disabled:translate-y-0 disabled:bg-[#E6A6A9] disabled:shadow-none"
                 >
                   Siguiente
+                  <span aria-hidden="true">→</span>
                 </button>
               </div>
             </div>
