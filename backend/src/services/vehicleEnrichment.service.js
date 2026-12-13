@@ -1,5 +1,6 @@
 import VehicleTemplate from '../models/VehicleTemplate.js'
-import { VEHICLE_MAKES } from '../data/vehicleMakes.js'
+import { listPublicBrands, listPublicModelsForBrand } from './vehicleCatalog.service.js'
+import { normalizeCatalogKey } from '../utils/catalog-name.js'
 
 const CARQUERY_BASE = 'https://www.carqueryapi.com/api/0.3/'
 const NHTSA_BASE = 'https://vpic.nhtsa.dot.gov/api/vehicles'
@@ -208,24 +209,49 @@ function mostCommon(trims, extract, normalize) {
 
 // ── Public API ────────────────────────────────────────────────────────────
 
-// NHTSA's make endpoints (GetAllMakes, GetMakesForVehicleType/*) mix real
-// commercial makes with industrial equipment, trailers, kit-car builders,
-// and inactive niche/EV startups no dealership customer would select — even
-// after filtering by vehicle type. Makes is therefore served from a static
-// curated whitelist (see data/vehicleMakes.js) instead of NHTSA, so there is
-// nothing to fetch or cache here. Models/years still come from NHTSA once a
-// make from this list is chosen — the noise problem never affected those.
+// Las marcas salen del catálogo administrado en el panel (colección
+// VehicleBrand). NHTSA no se usa para marcas porque mezcla equipos
+// industriales, remolques y fabricantes inactivos.
 export async function getMakes() {
-  const makes = VEHICLE_MAKES.map((name) => ({
-    id: name.toLowerCase().replace(/\s+/g, '-'),
-    name,
-  }))
-  return { makes }
+  const brands = await listPublicBrands()
+  return {
+    makes: brands.map((brand) => ({
+      id: brand.slug,
+      name: brand.name,
+      logoUrl: brand.logoUrl,
+    })),
+  }
 }
 
+// Modelos: primero los del catálogo propio (creados en el panel o por el
+// inventario), luego sugerencias externas de NHTSA sin duplicar.
 export async function getModels(make) {
   if (!make) return { models: [] }
 
+  const [catalogNames, external] = await Promise.all([
+    listPublicModelsForBrand(make),
+    getExternalModels(make),
+  ])
+
+  const seen = new Set()
+  const models = []
+  for (const name of catalogNames) {
+    const key = normalizeCatalogKey(name)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    models.push({ name, yearBegin: 0, yearEnd: 0, source: 'catalog' })
+  }
+  for (const model of external.models ?? []) {
+    const key = normalizeCatalogKey(model.name)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    models.push({ ...model, source: 'external' })
+  }
+
+  return { models }
+}
+
+async function getExternalModels(make) {
   const cacheKey = `models:${make.toLowerCase().replace(/\s+/g, '_')}`
   const cached = await getCached(cacheKey)
   if (cached) return cached
@@ -254,10 +280,9 @@ export async function getModels(make) {
       return result
     }
   } catch {
-    // fall through to hardcoded fallback
+    // fall through to curated fallback
   }
 
-  // Curated fallback for popular brands
   const currentYear = new Date().getFullYear()
   const fallbackNames = FALLBACK_MODELS[make] ?? []
   const result = {

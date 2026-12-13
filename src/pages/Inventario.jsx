@@ -2,6 +2,7 @@ import { startTransition, useDeferredValue, useEffect, useId, useMemo, useState 
 import { useSearchParams } from 'react-router-dom'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import VehicleCard from '../components/ui/VehicleCard'
+import BrandLogo from '../components/ui/BrandLogo'
 import StatePanel from '../components/ui/StatePanel'
 import SeoMeta from '../components/seo/SeoMeta'
 import { buildWhatsAppUrl } from '../../shared/company.js'
@@ -67,7 +68,7 @@ function FilterSection({ label, children, defaultOpen = true }) {
   )
 }
 
-function CheckRow({ label, count, checked, onChange }) {
+function CheckRow({ label, count, checked, onChange, logoUrl = '' }) {
   return (
     <label className="group flex cursor-pointer items-center justify-between">
       <div className="flex items-center gap-2.5">
@@ -89,6 +90,9 @@ function CheckRow({ label, count, checked, onChange }) {
             ) : null}
           </span>
         </span>
+        {logoUrl ? (
+          <BrandLogo brand={label} logoUrl={logoUrl} className="h-4 w-6 opacity-80 transition-opacity group-hover:opacity-100" />
+        ) : null}
         <span className="font-body text-sm text-neutral-700 group-hover:text-neutral-900 transition-colors">{label}</span>
       </div>
       {count != null && (
@@ -186,6 +190,10 @@ export default function Inventario() {
   const searchParamsKey = searchParams.toString()
 
   const allBrands = useMemo(() => facets.brands.map((item) => item.value), [facets.brands])
+  const brandLogos = useMemo(
+    () => new Map(facets.brands.map((item) => [item.value, item.logoUrl || ''])),
+    [facets.brands],
+  )
   const allCategories = useMemo(() => facets.bodyTypes.map((item) => item.value), [facets.bodyTypes])
   const allFuels = useMemo(() => facets.fuelTypes.map((item) => item.value), [facets.fuelTypes])
   const filters = useMemo(
@@ -444,6 +452,7 @@ export default function Inventario() {
                 <CheckRow
                   key={brand}
                   label={brand}
+                  logoUrl={brandLogos.get(brand)}
                   count={countFor('brands', brand)}
                   checked={brands.includes(brand)}
                   onChange={() => toggleFilter('brands', brand)}

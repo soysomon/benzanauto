@@ -12,6 +12,7 @@ import {
   loadAdminLoginPage,
   loadAdminResetPasswordPage,
   loadAdminCampaignsPage,
+  loadAdminCatalogPage,
   loadAdminSecurityPage,
   loadAdminUsersPage,
   loadBarGrillPage,
@@ -44,6 +45,7 @@ const AdminDashboardPage = lazy(loadAdminDashboardPage)
 const AdminForgotPasswordPage = lazy(loadAdminForgotPasswordPage)
 const AdminResetPasswordPage = lazy(loadAdminResetPasswordPage)
 const AdminCampaignsPage = lazy(loadAdminCampaignsPage)
+const AdminCatalogPage = lazy(loadAdminCatalogPage)
 const AdminUsersPage = lazy(loadAdminUsersPage)
 const AdminAuditPage = lazy(loadAdminAuditPage)
 const AdminSecurityPage = lazy(loadAdminSecurityPage)
@@ -78,6 +80,7 @@ function AppRoutes() {
         <Route path="/dashboard" element={<Navigate to="/admin" replace />} />
         <Route path="/admin" element={<AdminDashboardPage />} />
         <Route path="/admin/campaigns" element={<AdminCampaignsPage />} />
+        <Route path="/admin/catalog" element={<AdminCatalogPage />} />
         <Route path="/admin/users" element={<AdminUsersPage />} />
         <Route path="/admin/audit" element={<AdminAuditPage />} />
         <Route path="/admin/security" element={<AdminSecurityPage />} />

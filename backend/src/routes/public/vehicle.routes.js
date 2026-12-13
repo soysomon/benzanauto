@@ -17,6 +17,8 @@ router.get(
   validateRequest({ params: vehicleSlugParamsSchema, query: publicRelatedVehicleQuerySchema }),
   vehicleController.related,
 )
+router.get('/:slug/share', validateRequest({ params: vehicleSlugParamsSchema }), vehicleController.shareMetadata)
+router.get('/:slug/share-image', validateRequest({ params: vehicleSlugParamsSchema }), vehicleController.shareImage)
 router.post('/:slug/contact', validateRequest({ params: vehicleContactParamsSchema }), vehicleController.contact)
 router.get('/:slug', validateRequest({ params: vehicleSlugParamsSchema }), vehicleController.show)
 

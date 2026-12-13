@@ -6,6 +6,8 @@ import { conflict, notFound } from '../utils/api-error.js'
 import { shouldCountVehicleView } from '../utils/view-tracker.js'
 import { invalidatePublishedChatInventoryCache } from './chatInventory.service.js'
 import { normalizeImageOrdering, removeAllVehicleImages, syncVehicleMainImage } from './image.service.js'
+import { getBrandLogoLookup, resolveCatalogNames } from './vehicleCatalog.service.js'
+import { normalizeCatalogKey } from '../utils/catalog-name.js'
 
 const PUBLIC_VEHICLE_SUMMARY_PROJECTION = Object.freeze({
   _id: 1,
@@ -74,6 +76,61 @@ export async function getPublicVehicleBySlug(slug, { ipAddress } = {}) {
   }
 
   return serializePublicVehicle(vehicle.toObject(), { summaryOnly: false })
+}
+
+/**
+ * Datos mínimos para la vista previa al compartir (Open Graph / Twitter).
+ * No incrementa visitas: lo consultan servidores y rastreadores, no personas.
+ */
+export async function getVehicleShareMetadata(identifier) {
+  const vehicle = await Vehicle.findOne(buildPublicVehicleLookup(identifier), {
+    slug: 1,
+    title: 1,
+    brand: 1,
+    model: 1,
+    year: 1,
+    price: 1,
+    currency: 1,
+    mileage: 1,
+    condition: 1,
+    transmission: 1,
+    fuelType: 1,
+    description: 1,
+    seoTitle: 1,
+    seoDescription: 1,
+    mainImage: 1,
+    images: 1,
+    updatedAt: 1,
+  }).lean()
+
+  if (!vehicle) throw notFound('Vehiculo no encontrado.')
+
+  const images = serializeImages(vehicle.images)
+  const mainImage = images.find((image) => image.url === vehicle.mainImage)
+    ?? images.find((image) => image.isMain)
+    ?? images[0]
+    ?? null
+
+  return {
+    slug: vehicle.slug,
+    title: vehicle.title,
+    brand: vehicle.brand,
+    model: vehicle.model,
+    year: vehicle.year,
+    price: vehicle.price,
+    currency: vehicle.currency,
+    mileage: vehicle.mileage,
+    condition: vehicle.condition,
+    transmission: vehicle.transmission,
+    fuelType: vehicle.fuelType,
+    description: vehicle.description,
+    seoTitle: vehicle.seoTitle || '',
+    seoDescription: vehicle.seoDescription || '',
+    image: mainImage
+      ? { url: mainImage.url, width: mainImage.width, height: mainImage.height, alt: mainImage.alt || vehicle.title }
+      : (vehicle.mainImage ? { url: vehicle.mainImage, width: null, height: null, alt: vehicle.title } : null),
+    updatedAt: vehicle.updatedAt,
+  }
 }
 
 export async function getRelatedVehicles(identifier, { limit = 4 } = {}) {
@@ -167,7 +224,9 @@ export async function getAdminVehicleById(id) {
   return serializeAdminVehicle(vehicle)
 }
 
-export async function createVehicle(payload, actor) {
+export async function createVehicle(rawPayload, actor) {
+  // Marca y modelo quedan registrados en el catálogo y con su nombre canónico.
+  const payload = { ...rawPayload, ...(await resolveCatalogNames(rawPayload, actor)) }
   const title = buildVehicleTitle(payload)
   const slug = await ensureUniqueSlug(payload.slug || title)
 
@@ -195,9 +254,19 @@ export async function createVehicle(payload, actor) {
   return serializeAdminVehicle(vehicle)
 }
 
-export async function updateVehicle(id, payload, actor) {
+export async function updateVehicle(id, rawPayload, actor) {
   const vehicle = await Vehicle.findById(id)
   if (!vehicle) throw notFound('Vehiculo no encontrado.')
+
+  const payload = { ...rawPayload }
+  if ('brand' in payload || 'model' in payload) {
+    const names = await resolveCatalogNames({
+      brand: payload.brand ?? vehicle.brand,
+      model: payload.model ?? vehicle.model,
+    }, actor)
+    if ('brand' in payload) payload.brand = names.brand
+    if ('model' in payload) payload.model = names.model
+  }
 
   const nextTitle = buildVehicleTitle({
     title: payload.title ?? vehicle.title,
@@ -618,8 +687,13 @@ async function buildPublicFacets(filter) {
     },
   ])
 
+  const brandLookup = await getBrandLogoLookup().catch(() => new Map())
+
   return {
-    brands: normalizeFacet(result?.brands),
+    brands: normalizeFacet(result?.brands).map((facet) => ({
+      ...facet,
+      logoUrl: brandLookup.get(normalizeCatalogKey(facet.value))?.logoUrl || '',
+    })),
     bodyTypes: normalizeFacet(result?.bodyTypes),
     fuelTypes: normalizeFacet(result?.fuelTypes),
     conditions: normalizeFacet(result?.conditions),

@@ -113,3 +113,52 @@ export async function askGemini({ message, history = [], systemPrompt }) {
     throw error
   }
 }
+
+export function isGeminiConfigured() {
+  return Boolean(process.env.GEMINI_API_KEY)
+}
+
+/**
+ * Petición de una sola vuelta que exige respuesta JSON. Comparte cliente y
+ * enfriamiento por cuota con el chat. Devuelve el objeto ya parseado.
+ */
+export async function askGeminiJson({ prompt, systemPrompt, timeoutMs = 12_000 }) {
+  const cooldownRemainingMs = getGeminiCooldownRemainingMs()
+  if (cooldownRemainingMs > 0) {
+    throw createGeminiCooldownError(cooldownRemainingMs)
+  }
+
+  const client = getClient()
+  let timer
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Gemini no respondió a tiempo.')), timeoutMs)
+  })
+
+  try {
+    const response = await Promise.race([
+      client.models.generateContent({
+        model: 'gemini-2.5-flash',
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        config: {
+          systemInstruction: systemPrompt,
+          temperature: 0.1,
+          maxOutputTokens: 800,
+          responseMimeType: 'application/json',
+          thinkingConfig: { thinkingBudget: 0 },
+        },
+      }),
+      timeout,
+    ])
+
+    return JSON.parse(response.text ?? '{}')
+  } catch (error) {
+    if (isGeminiQuotaError(error)) {
+      const retryAfterMs = parseRetryDelayMs(error)
+      setGeminiCooldown(retryAfterMs)
+      throw createGeminiCooldownError(retryAfterMs)
+    }
+    throw error
+  } finally {
+    clearTimeout(timer)
+  }
+}

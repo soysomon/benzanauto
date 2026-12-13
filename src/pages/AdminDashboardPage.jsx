@@ -77,35 +77,6 @@ const VIEW_FILTERS = [
   { id: 'featured', label: 'Destacados' },
 ]
 
-// Static list used for toFormState normalization (legacy free-text brand
-// values in the DB) and as the SmartSelect fallback if fetchVehicleMakes()
-// fails. Must stay in sync with backend/src/data/vehicleMakes.js — the
-// curated whitelist the public "Agenda tu cita" combobox and this wizard's
-// live fetch both resolve to (there is no cross-package import between the
-// frontend and backend, so this is a deliberate mirror, not duplication by
-// accident).
-const BRAND_OPTIONS = [
-  'Acura', 'Alfa Romeo', 'Aston Martin', 'Audi',
-  'Bentley', 'BMW', 'Buick', 'BYD',
-  'Cadillac', 'Changan', 'Chery', 'Chevrolet', 'Chrysler', 'Citroën',
-  'Dodge', 'Dongfeng',
-  'Ferrari', 'Fiat', 'Ford', 'Foton',
-  'Genesis', 'GMC', 'Great Wall',
-  'Haval', 'Hino', 'Honda', 'Hyundai',
-  'Infiniti', 'Isuzu',
-  'JAC', 'Jaguar', 'Jeep',
-  'Kia',
-  'Lamborghini', 'Land Rover', 'Lexus', 'Lincoln',
-  'Maserati', 'Mazda', 'Mercedes-Benz', 'MG', 'Mini', 'Mitsubishi',
-  'Nissan',
-  'Peugeot', 'Porsche',
-  'RAM', 'Renault', 'Rolls-Royce',
-  'Smart', 'SsangYong', 'Subaru', 'Suzuki',
-  'Tesla', 'Toyota',
-  'Volkswagen', 'Volvo',
-  OTHER_OPTION,
-]
-
 const COLOR_OPTIONS = [
   'Blanco',
   'Negro',
@@ -324,7 +295,9 @@ function createInitialForm() {
 function toFormState(vehicle) {
   if (!vehicle) return createInitialForm()
 
-  const brand = normalizeChoice(vehicle.brand, BRAND_OPTIONS)
+  // La marca proviene del catálogo administrable (/admin/catalog). Se conserva
+  // tal cual: SmartSelect muestra el valor guardado aunque la marca esté inactiva.
+  const brand = vehicle.brand ? { choice: vehicle.brand, custom: '' } : { choice: 'Toyota', custom: '' }
   const color = normalizeChoice(vehicle.color, COLOR_OPTIONS)
   const location = normalizeChoice(vehicle.location, LOCATION_OPTIONS)
   const bodyType = normalizeChoice(vehicle.bodyType, BODY_TYPE_OPTIONS)
@@ -1166,7 +1139,6 @@ export default function AdminDashboardPage() {
   const [viewFilter, setViewFilter] = useState('all')
   const [activeTab, setActiveTab] = useState('overview')
 
-  const makesFetchedRef = useRef(false)
   const pendingUploadsRef = useRef([])
   const wizardScrollRef = useRef(null)
   const [wizardOpen, setWizardOpen] = useState(false)
@@ -1313,24 +1285,38 @@ export default function AdminDashboardPage() {
     navigate(location.pathname, { replace: true, state: null })
   }, [location.pathname, location.state, navigate])
 
-  // Load vehicle makes once per page session. makesFetchedRef prevents the effect
-  // from re-running when loadingMakes state changes (which caused stale=true before
-  // the fetch resolved, leaving the spinner stuck forever).
+  // Marcas del catálogo para el wizard. El efecto solo depende de wizardOpen,
+  // así que los cambios de loadingMakes no lo reinician.
   useEffect(() => {
-    if (!wizardOpen || makesFetchedRef.current) return
-    makesFetchedRef.current = true
-    setEnrichment((e) => ({ ...e, loadingMakes: true }))
-    fetchVehicleMakes()
-      .then((data) => {
-        const makes = (data.makes ?? []).filter((m) => m.name)
-        setEnrichment((e) => ({ ...e, makes }))
-      })
-      .catch(() => {
-        // fallback brands applied via BRAND_OPTIONS in the SmartSelect below
-      })
-      .finally(() => {
-        setEnrichment((e) => ({ ...e, loadingMakes: false }))
-      })
+    // Se vuelve a consultar en cada apertura del wizard para reflejar marcas
+    // creadas o editadas en "Marcas y modelos" sin recargar la página.
+    if (!wizardOpen) return undefined
+
+    let active = true
+    const loadMakes = ({ silent = false } = {}) => {
+      if (!silent) setEnrichment((e) => ({ ...e, loadingMakes: true }))
+      fetchVehicleMakes()
+        .then((data) => {
+          if (!active) return
+          const makes = (data.makes ?? []).filter((m) => m.name)
+          setEnrichment((e) => ({ ...e, makes }))
+        })
+        .catch(() => {
+          // Sin catálogo disponible el campo permite escribir la marca ("Otra marca").
+        })
+        .finally(() => {
+          if (active && !silent) setEnrichment((e) => ({ ...e, loadingMakes: false }))
+        })
+    }
+
+    loadMakes()
+    // Al volver de "Marcas y modelos" (abierto en otra pestaña) se refresca la lista.
+    const handleFocus = () => loadMakes({ silent: true })
+    window.addEventListener('focus', handleFocus)
+    return () => {
+      active = false
+      window.removeEventListener('focus', handleFocus)
+    }
   }, [wizardOpen])
 
   const userRole = session?.user?.role ?? 'viewer'
@@ -2267,6 +2253,15 @@ export default function AdminDashboardPage() {
               >
                 Seguridad de la cuenta
               </Link>
+              <Link
+                to="/admin/catalog"
+                viewTransition
+                onMouseEnter={() => warmAdminRoute('/admin/catalog')}
+                onFocus={() => warmAdminRoute('/admin/catalog')}
+                className="rounded-full border border-black/10 px-4 py-2 font-body text-sm text-[#0A0A0A] hover:bg-[#0A0A0A] hover:text-white transition-colors"
+              >
+                Marcas y modelos
+              </Link>
               {canSeeUsersLink ? (
                 <Link
                   to="/admin/users"
@@ -2642,7 +2637,13 @@ export default function AdminDashboardPage() {
 
                     <FieldShell
                       label="Marca"
-                      hint="Escribe para filtrar — Toyota, Mazda, Honda, Kia y más."
+                      hint={(
+                        <>
+                          Escribe para filtrar. ¿Falta una marca? Créala en{' '}
+                          <Link to="/admin/catalog" target="_blank" rel="noopener" className="underline underline-offset-2 hover:text-[#0A0A0A]">Marcas y modelos</Link>
+                          {' '}o elige “Otra marca”: se registrará al guardar.
+                        </>
+                      )}
                       error={formErrors.brandChoice}
                     >
                       <div className="space-y-3">
@@ -2651,10 +2652,12 @@ export default function AdminDashboardPage() {
                         ) : (
                           <SmartSelect
                             options={[
-                              ...(enrichment.makes.length > 0
-                                ? enrichment.makes.map((m) => ({ value: m.name, label: m.name }))
-                                : BRAND_OPTIONS.filter((b) => b !== OTHER_OPTION).map((b) => ({ value: b, label: b }))
-                              ),
+                              ...enrichment.makes.map((m) => ({ value: m.name, label: m.name })),
+                              // Marca guardada que ya no está activa en el catálogo.
+                              ...(form.brandChoice && form.brandChoice !== OTHER_OPTION
+                                && !enrichment.makes.some((m) => m.name === form.brandChoice)
+                                ? [{ value: form.brandChoice, label: form.brandChoice }]
+                                : []),
                               { value: OTHER_OPTION, label: 'Otra marca' },
                             ]}
                             value={form.brandChoice}

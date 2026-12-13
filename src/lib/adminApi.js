@@ -289,3 +289,60 @@ export function deleteAdminVehicleImage(token, id, imageId) {
     token,
   })
 }
+
+// ── Catálogo de marcas y modelos ──────────────────────────────────────────
+
+export function listAdminBrands(token, params = {}) {
+  return apiRequest('/admin/catalog/brands', { token, searchParams: params })
+}
+
+export function getAdminBrand(token, brandId) {
+  return apiRequest(`/admin/catalog/brands/${brandId}`, { token })
+}
+
+export function createAdminBrand(token, payload) {
+  return apiRequest('/admin/catalog/brands', { method: 'POST', token, body: payload })
+}
+
+export function updateAdminBrand(token, brandId, payload) {
+  return apiRequest(`/admin/catalog/brands/${brandId}`, { method: 'PATCH', token, body: payload })
+}
+
+export function deleteAdminBrand(token, brandId) {
+  return apiRequest(`/admin/catalog/brands/${brandId}`, { method: 'DELETE', token })
+}
+
+export function uploadAdminBrandLogo(token, brandId, file, options = {}) {
+  const form = new FormData()
+  form.append('logo', file)
+  return apiUploadRequest(`/admin/catalog/brands/${brandId}/logo`, {
+    method: 'POST',
+    token,
+    body: form,
+    onProgress: options.onProgress,
+  })
+}
+
+export function deleteAdminBrandLogo(token, brandId) {
+  return apiRequest(`/admin/catalog/brands/${brandId}/logo`, { method: 'DELETE', token })
+}
+
+export function findAdminBrandLogoCandidates(token, brandId) {
+  return apiRequest(`/admin/catalog/brands/${brandId}/logo-candidates`, { token })
+}
+
+export function importAdminBrandLogo(token, brandId, payload) {
+  return apiRequest(`/admin/catalog/brands/${brandId}/logo/import`, { method: 'POST', token, body: payload })
+}
+
+export function createAdminModel(token, brandId, payload) {
+  return apiRequest(`/admin/catalog/brands/${brandId}/models`, { method: 'POST', token, body: payload })
+}
+
+export function updateAdminModel(token, brandId, modelId, payload) {
+  return apiRequest(`/admin/catalog/brands/${brandId}/models/${modelId}`, { method: 'PATCH', token, body: payload })
+}
+
+export function deleteAdminModel(token, brandId, modelId) {
+  return apiRequest(`/admin/catalog/brands/${brandId}/models/${modelId}`, { method: 'DELETE', token })
+}

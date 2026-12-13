@@ -15,6 +15,7 @@ import adminAuthRoutes from './routes/admin/auth.routes.js'
 import adminUserRoutes from './routes/admin/user.routes.js'
 import adminAuditRoutes from './routes/admin/audit.routes.js'
 import adminCampaignRoutes from './routes/admin/campaign.routes.js'
+import adminCatalogRoutes from './routes/admin/catalog.routes.js'
 import adminVehicleRoutes from './routes/admin/vehicle.routes.js'
 import adminDashboardRoutes from './routes/admin/dashboard.routes.js'
 import { getDatabaseHealth } from './config/database.js'
@@ -57,6 +58,11 @@ export function createApp() {
     setHeaders(res, filePath) {
       res.setHeader('Content-Disposition', `inline; filename="${path.basename(filePath)}"`)
       res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin')
+      if (filePath.toLowerCase().endsWith('.svg')) {
+        // Defensa en profundidad para logos SVG (ya saneados al guardarse):
+        // si se abren directamente no pueden ejecutar scripts ni cargar nada.
+        res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox")
+      }
     },
   }))
 
@@ -127,6 +133,7 @@ export function createApp() {
   app.use('/api/admin/users', adminUserRoutes)
   app.use('/api/admin/audit', adminAuditRoutes)
   app.use('/api/admin/campaigns', adminCampaignRoutes)
+  app.use('/api/admin/catalog', adminCatalogRoutes)
   app.use('/api/admin/vehicles', adminVehicleRoutes)
   app.use('/api/admin/dashboard', adminDashboardRoutes)
 

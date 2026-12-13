@@ -34,3 +34,25 @@ export const vehicleImagesUpload = buildMemoryImageUpload({
 export const campaignBannerUpload = buildMemoryImageUpload({
   files: 1,
 })
+
+const BRAND_LOGO_MIME_TYPES = new Set([
+  'image/svg+xml',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+])
+
+// Logos de marca: SVG (saneado en el servicio) o imagen rasterizada, máx. 1 MB.
+export const brandLogoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 1024 * 1024,
+    files: 1,
+  },
+  fileFilter(_req, file, callback) {
+    if (!BRAND_LOGO_MIME_TYPES.has(file.mimetype)) {
+      return callback(badRequest('Solo se permiten logos SVG, PNG, JPG o WebP.'))
+    }
+    return callback(null, true)
+  },
+})

@@ -289,6 +289,47 @@ Lista de destacados publicados.
 
 Devuelve el detalle publico e incrementa `views` con proteccion anti-spam por IP y ventana temporal.
 
+### `GET /api/vehicles/:slug/share`
+
+Metadatos mínimos para la vista previa al compartir (Open Graph / Twitter). Solo vehículos publicados (404 en otro caso). **No incrementa visitas**: lo consulta el servidor del frontend, no las personas.
+
+```json
+{ "share": { "slug": "toyota-hilux-2024", "brand": "Toyota", "model": "Hilux", "year": 2024, "price": 45000, "currency": "USD",
+  "mileage": 0, "condition": "Nuevo", "transmission": "Automático", "fuelType": "Diesel", "description": "...", "seoTitle": "", "seoDescription": "",
+  "image": { "url": "https://cdn/.../main.webp", "width": 1600, "height": 1200, "alt": "..." }, "updatedAt": "..." } }
+```
+
+### `GET /api/vehicles/:slug/share-image`
+
+Imagen social JPEG 1200x630 generada desde la foto principal (cacheada por versión del vehículo, con `ETag`). El servidor del frontend la expone como `/og/vehiculo/:slug.jpg`.
+
+## Catalogo publico de marcas y modelos
+
+- `GET /api/vehicle-data/makes` → `{ makes: [{ id, name, logoUrl }] }`: marcas **activas** del catálogo administrable.
+- `GET /api/vehicle-data/models?make=` → `{ models: [{ name, source: "catalog" | "external", ... }] }`: primero los modelos del catálogo, luego sugerencias de NHTSA sin duplicados.
+- Las facetas de `GET /api/vehicles` incluyen `logoUrl` en `facets.brands[]`.
+
+## Catalogo Admin (`/api/admin/catalog`)
+
+Lectura: `readAdmin`. Altas/ediciones/logos: `manageVehicles`. Eliminaciones: `deleteVehicles`. Todas las mutaciones quedan en auditoría.
+
+| Método | Ruta | Descripción |
+| --- | --- | --- |
+| GET | `/brands?q=&status=all\|active\|inactive` | Marcas con `modelsCount` y `vehiclesCount` |
+| POST | `/brands` | `{ name, isActive? }`. 409 si existe (comparación sin mayúsculas, acentos ni signos) |
+| GET | `/brands/:brandId` | Marca + `models[]` con `vehiclesCount` |
+| PATCH | `/brands/:brandId` | `{ name?, isActive? }`. Renombrar actualiza en cascada `Vehicle.brand` (`vehiclesUpdated`) |
+| DELETE | `/brands/:brandId` | 409 si algún vehículo la usa; si no, borra la marca, sus modelos y su logo |
+| POST | `/brands/:brandId/logo` | multipart `logo` (SVG/PNG/JPG/WebP, máx. 1 MB). SVG saneado + optimizado (SVGO); raster → WebP ≤512px |
+| DELETE | `/brands/:brandId/logo` | Quita el logo |
+| GET | `/brands/:brandId/logo-candidates` | Busca SVG en Simple Icons y Wikimedia Commons; ranking con Gemini si `GEMINI_API_KEY` existe, si no heurístico (`ranking: "ai" \| "heuristic"`) |
+| POST | `/brands/:brandId/logo/import` | `{ url, license? }`. Solo HTTPS de `upload.wikimedia.org/wikipedia/commons/` o `cdn.jsdelivr.net/npm/simple-icons@` (anti-SSRF) |
+| POST | `/brands/:brandId/models` | `{ name, isActive? }`. 409 si el modelo ya existe en esa marca |
+| PATCH | `/brands/:brandId/models/:modelId` | `{ name?, isActive? }`. Renombrar actualiza en cascada `Vehicle.model` |
+| DELETE | `/brands/:brandId/models/:modelId` | 409 si algún vehículo lo usa |
+
+Al crear o editar un vehículo, su marca y modelo se registran en el catálogo (si no existen) y se guardan con el nombre canónico. El catálogo se inicializa solo en el primer uso; también puede sincronizarse con `npm --prefix backend run catalog:sync`.
+
 ## Vehiculos Admin
 
 ### `GET /api/admin/vehicles`

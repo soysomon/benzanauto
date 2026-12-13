@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import { resolveMediaUrl } from '../../lib/apiClient'
+
 /* Logos SVG simplificados de marcas automotrices — monocromáticos */
 
 export function ToyotaLogo({ className = '' }) {
@@ -158,9 +161,6 @@ export function SubaruLogo({ className = '' }) {
   )
 }
 
-/* Marcas con imagen local en /images/marcas/ como fallback si no hay SVG inline */
-const imageMap = {}
-
 /* Mapa de marca → componente SVG (fallback) */
 const logoMap = {
   Toyota:      ToyotaLogo,
@@ -177,26 +177,37 @@ const logoMap = {
   Chevrolet:  ChevroletLogo,
 }
 
-export default function BrandLogo({ brand, className = 'w-10 h-6' }) {
+export default function BrandLogo({ brand, logoUrl = '', className = 'w-10 h-6', monochrome = false }) {
+  const [failedUrl, setFailedUrl] = useState('')
+  const resolvedLogoUrl = resolveMediaUrl(logoUrl)
+
+  // Logo administrado desde el panel (SVG optimizado o imagen).
+  if (resolvedLogoUrl && failedUrl !== resolvedLogoUrl) {
+    return (
+      <img
+        src={resolvedLogoUrl}
+        alt={brand ? `Logo ${brand}` : ''}
+        className={className}
+        loading="lazy"
+        decoding="async"
+        draggable="false"
+        onError={() => setFailedUrl(resolvedLogoUrl)}
+        style={{
+          objectFit: 'contain',
+          ...(monochrome ? { filter: 'grayscale(1) contrast(1.1)' } : {}),
+        }}
+      />
+    )
+  }
+
   const Logo = logoMap[brand]
   if (Logo) {
     return <Logo className={className} />
   }
 
-  if (imageMap[brand]) {
-    return (
-      <img
-        src={imageMap[brand]}
-        alt={brand}
-        className={className}
-        style={{ objectFit: 'contain', filter: 'brightness(0) saturate(100%) opacity(0.88)' }}
-      />
-    )
-  }
-
   return (
     <span className={`flex items-center justify-center font-heading font-700 text-sm ${className}`}>
-      {brand.slice(0, 3).toUpperCase()}
+      {String(brand ?? '').slice(0, 3).toUpperCase()}
     </span>
   )
 }

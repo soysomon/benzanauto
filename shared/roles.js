@@ -30,6 +30,9 @@ export function isAdmin(user) {
 export const ADMIN_USER_MANAGEMENT_ROLES = ['owner', 'superadmin']
 export const AUDIT_LOG_ROLES = ['owner', 'superadmin']
 export const CAMPAIGN_MANAGEMENT_ROLES = ['owner', 'superadmin', 'admin', 'editor']
+// Catálogo de marcas/modelos: mismos permisos que manageVehicles / deleteVehicles.
+export const VEHICLE_CATALOG_MANAGEMENT_ROLES = ['owner', 'superadmin', 'admin', 'editor']
+export const VEHICLE_CATALOG_DELETE_ROLES = ['owner', 'superadmin', 'admin']
 
 export function canAccessAdminUsers(user) {
   return ADMIN_USER_MANAGEMENT_ROLES.includes(user?.role ?? user)
@@ -37,6 +40,14 @@ export function canAccessAdminUsers(user) {
 
 export function canAccessAuditLog(user) {
   return AUDIT_LOG_ROLES.includes(user?.role ?? user)
+}
+
+export function canManageVehicleCatalog(user) {
+  return VEHICLE_CATALOG_MANAGEMENT_ROLES.includes(user?.role ?? user)
+}
+
+export function canDeleteVehicleCatalog(user) {
+  return VEHICLE_CATALOG_DELETE_ROLES.includes(user?.role ?? user)
 }
 
 export function canAccessCampaigns(user) {

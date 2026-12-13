@@ -6,6 +6,7 @@ import StatePanel from '../ui/StatePanel'
 
 const NAV_LINKS = [
   { to: '/admin', label: 'Dashboard', isVisible: () => true },
+  { to: '/admin/catalog', label: 'Marcas y modelos', isVisible: () => true },
   { to: '/admin/campaigns', label: 'Campañas', isVisible: canAccessCampaigns },
   { to: '/admin/users', label: 'Usuarios', isVisible: canAccessAdminUsers },
   { to: '/admin/audit', label: 'Auditoría', isVisible: canAccessAuditLog },

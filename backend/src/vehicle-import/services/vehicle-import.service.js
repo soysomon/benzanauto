@@ -5,6 +5,7 @@ import { parseVehicleDetail } from '../parsers/vehicle-detail.parser.js'
 import { mapImportedVehicle } from '../mappers/vehicle.mapper.js'
 import { validateImportedVehicle } from '../validators/imported-vehicle.validator.js'
 import { upsertImportedVehicle } from '../repositories/vehicle.repository.js'
+import { syncCatalogFromInventory } from '../../services/vehicleCatalog.service.js'
 
 const importLogger = logger.child({ scope: 'vehicle-import:supercarros' })
 
@@ -41,6 +42,14 @@ export async function importDealerVehicles({ source, dryRun = false } = {}) {
       importLogger.error('vehicle_import_failed', { failure, error })
       await recordAuditLog({ action: 'vehicle_import_failed', metadata: { source: 'supercarros', ...failure } }).catch(() => {})
     }
+  }
+  if (!dryRun && (summary.created > 0 || summary.updated > 0)) {
+    // Registra en el catálogo administrable las marcas/modelos nuevos que
+    // trajo la importación, para que aparezcan en formularios y filtros.
+    summary.catalog = await syncCatalogFromInventory({ includeDefaultMakes: false }).catch((error) => {
+      importLogger.warn('vehicle_import_catalog_sync_failed', { error: error.message })
+      return null
+    })
   }
   importLogger.info('vehicle_import_completed', summary)
   await recordAuditLog({ action: 'vehicle_import_completed', metadata: { source: 'supercarros', ...summary, failures: summary.failures.slice(0, 25) } })

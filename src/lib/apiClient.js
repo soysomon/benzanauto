@@ -29,6 +29,25 @@ function getApiBaseUrl() {
   return configuredBaseUrl.endsWith('/api') ? configuredBaseUrl : `${configuredBaseUrl}/api`
 }
 
+/**
+ * Las imágenes guardadas con almacenamiento local llegan como "/uploads/...",
+ * relativas al backend. Si el backend vive en otro dominio, se completan con
+ * su origen; las URLs absolutas (CDN/S3) se devuelven tal cual.
+ */
+export function resolveMediaUrl(url) {
+  if (typeof url !== 'string' || !url) return ''
+  if (!url.startsWith('/uploads/')) return url
+
+  const baseUrl = getApiBaseUrl()
+  if (!baseUrl.startsWith('http')) return url
+
+  try {
+    return new URL(url, baseUrl).toString()
+  } catch {
+    return url
+  }
+}
+
 function buildRequestUrl(path, searchParams) {
   const baseUrl = getApiBaseUrl()
   const normalizedPath = path.startsWith('/') ? path : `/${path}`

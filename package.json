@@ -14,7 +14,7 @@
     "build": "npm run build:frontend",
     "preview": "vite preview",
     "smoke:backend": "npm --prefix backend run smoke",
-    "test": "npm --prefix backend test && npm run test:frontend:ci",
+    "test": "npm --prefix backend test && npm run test:server && npm run test:frontend:ci",
     "test:frontend": "vitest",
     "test:frontend:ci": "vitest run --reporter=dot",
     "test:e2e": "npm run build:frontend && playwright test",
@@ -24,7 +24,9 @@
     "verify:frontend": "npm run build:frontend && npm run test:frontend:ci",
     "verify:backend": "npm run smoke:backend",
     "verify:security": "npm run audit:frontend && npm run audit:backend",
-    "verify:ci": "npm run verify:frontend && npm run verify:backend && npm run verify:security"
+    "verify:ci": "npm run verify:frontend && npm run verify:backend && npm run verify:security",
+    "start": "node server/index.mjs",
+    "test:server": "node --test server/*.test.mjs"
   },
   "dependencies": {
     "framer-motion": "^11.1.5",
